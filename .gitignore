@@ -1,0 +1,24 @@
+# 编译产物与日志
+*.dll
+*.pdb
+*.exe
+*.log
+build_log.txt
+
+# 打包与 SteamCMD 上传临时目录
+Workshop/Build/
+*.vdf
+
+# 研发期美术草稿、对比图与历史归档
+_archive/
+art-preview/
+大包装贴图对比/
+
+# 系统与编辑器临时文件
+__pycache__/
+*.pyc
+.vs/
+*.user
+*.suo
+Thumbs.db
+.DS_Store

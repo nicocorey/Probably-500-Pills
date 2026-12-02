@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Mod>
+  <ID>lunsir-promotion</ID>
+  <Name>伦Sir的升迁之路 LunSir Promotion</Name>
+  <Author>fluoswy</Author>
+  <ModVersion>0.6.2</ModVersion>
+  <Description>接着原作伦警官的故事往下讲。布歇警官要退休了，他的位子明码标价——伦警官是花钱买下它，还是换一条路走，取决于你当初卖给他的是什么。与原作塞尔皮科线交织，多个结局。需要第 30 天前的存档。Continues Officer Lun's story. Boucher is retiring and his seat is for sale. Whether Lun buys it or takes another road depends on what you sold him back then. Woven into the Serpico storyline, with multiple endings. Needs a save before day 30.</Description>
+  <GameVersions>
+    <Version>0.46</Version>
+  </GameVersions>
+  <Prerequisites />
+  <Assemblies>
+    <Assembly>LunSirPromotion.dll</Assembly>
+  </Assemblies>
+  <Capabilities />
+</Mod>

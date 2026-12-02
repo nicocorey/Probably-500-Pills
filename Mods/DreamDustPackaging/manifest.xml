@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <ID>pps-dream-dust-packaging</ID>
+  <Name>Probably 500 Pills</Name>
+  <Author>fluoswy</Author>
+  <ModVersion>0.2.42</ModVersion>
+  <Description>Adds 20 reusable batch cases for the 7 vanilla medicines. Craft full cases in the Chemical Formulation Press or find them in supply crates and select vendors. Unopened cases sell for +5%. Cases crafted with 4 Chemical Equipment Modules installed in the packaging bay gain the Luxury tag when average purity reaches lab grade (99%). With Medicine Crafting and Certification enabled, five more medicines can be produced by the case.
+
+为七种原版药物提供二十种可分批存取的包装。可以用化学制剂成型机整盒生产，也可能在物资箱和部分卖家处找到。未开封的整盒售价加 5%。在包装栏安装 4 个化学设备模组后生产的整盒，平均纯度达到实验级（99%）时可获得奢侈品标签。启用《专利药制作与认证》后，还可以整盒生产五种专利药。</Description>
+  <GameVersions>
+    <Version>0.46</Version>
+    <Version>0.46D</Version>
+  </GameVersions>
+  <Prerequisites>
+    <Mod>MedicineCraftingbyKuon</Mod>
+  </Prerequisites>
+  <Assemblies>
+    <Assembly>DreamDustPackaging.dll</Assembly>
+  </Assemblies>
+  <Capabilities />
+</Manifest>

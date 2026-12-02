@@ -1,0 +1,40 @@
+[h1]Probably Stolen: Maybe 500 Pills[/h1]
+[b]Name change[/b] — This mod is now called [i]Probably Stolen: Maybe 500 Pills[/i]. It’s the same Workshop item, so existing subscriptions will keep receiving updates. Thanks to the group chat members who suggested the new name!
+
+Produce, store and trade reusable packs for seven base-game medicines in Probably Stolen. Each case holds actual items. Take out what you need or put the whole case on the counter.
+
+[h2]20 pack sizes[/h2]
+[list]
+[*]Dream Dust: 5 / 10 / 30 vials
+[*]Nightmare Dust: 5 / 10 / 15 vials
+[*]Caffeine Pill, Phanta Pill and Birth Control Pill: 10 / 20 / 50 tablets each
+[*]Zyanide Pill: 5 / 10 / 15 tablets
+[*]Nomore Injector: 5 / 10 injectors
+[/list]
+
+[h2]Production, scavenging and deliveries[/h2]
+[list]
+[*][b]Production[/b] — Choose a base-game recipe in the Chem Finisher. Fit 1–3 chemical modules in the Packaging Modules panel to unlock pack sizes. Cases made with four modules qualify as Luxury Items at 99% average purity or higher.
+[*][b]Scavenging and buying[/b] — Packs occasionally turn up in Medical Bay and Service Department supply crates, Security Department evidence lockers and selected vendor stock. Scavengers may offer Birth Control Pill cases, and petty thieves may offer Caffeine Pill cases. Loot and secondhand offers can contain anything from one unit to a full case.
+[*][b]Dream Dust deliveries[/b] — Mix cases and loose vials in weekly Cartel deliveries. The handover counts the quantity and purity of the vials received and takes any cases it empties.
+[/list]
+
+[h2]Seals and trade[/h2]
+[list]
+[*][b]5% premium for sealed cases[/b] — Cases made in the Chem Finisher come sealed. You can inspect or rearrange the contents without breaking the seal. Removing an item breaks it. Opened cases can be refilled and reused.
+[*][b]Buyers assess the contents[/b] — Repeat customers accept different pack sizes of the same medicine. Buyers looking for Substance or Contraband check the items inside, and luxury buyers recognize qualifying cases. Base-game purity, contraband and budget rules still apply.
+[*][b]Whole-case price breakdown[/b] — Hover over a case to see its quantity, average purity, contraband level and seal state. Expand its price breakdown at the counter to see the condition and contraband markups applied to the contents. The Luxury Item tag affects buyer interest. The seal premium is calculated separately.
+[/list]
+
+[h2]Installation and compatibility[/h2]
+Subscribe, review and enable the mod in the in-game menu, then restart when prompted. This is a standalone mod with Simplified Chinese and English text. LunSir Promotion v0.6.2 can also accept Dream Dust cases for weekly deliveries.
+
+Before uninstalling, retrieve the medicines from the cases and the modules from the Packaging Modules panel, then save.
+
+[h2]My other mods[/h2]
+[list]
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3835897338]LunSir's Promotion[/url] — Weekly deliveries support boxed Dream Dust in v0.6.2.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3831408246]Reagent Purifier[/url]
+[/list]
+
+Made by GPT

@@ -1,6 +1,7 @@
 param(
     [string] $GameRoot = 'D:\Steam\steamapps\common\Probably Stolen',
-    [switch] $IncludeLunSir
+    [switch] $IncludeLunSir,
+    [switch] $Beta
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,9 +22,37 @@ $references = @(
 $source = Join-Path $PSScriptRoot 'DreamDustPackaging.cs'
 $randomStock = Join-Path $PSScriptRoot 'RandomPackageStock.cs'
 $certification = Join-Path $PSScriptRoot 'PhagimycinCertification.cs'
-$output = Join-Path $PSScriptRoot '..\Mods\DreamDustPackaging\DreamDustPackaging.dll'
+$package = Join-Path $PSScriptRoot '..\Mods\DreamDustPackaging'
+if ($Beta) {
+    $betaPackage = Join-Path $PSScriptRoot '..\Beta\Mods\DreamDustPackaging'
+    New-Item -Path $betaPackage -ItemType Directory -Force | Out-Null
+    Get-ChildItem -LiteralPath $package -Force | Where-Object { $_.Extension -ne '.dll' } |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $betaPackage -Recurse -Force }
+    $package = $betaPackage
+}
+$output = Join-Path $package 'DreamDustPackaging.dll'
 & $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /codepage:65001 "/out:$output" @references $source $randomStock $certification
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)" }
+
+if ($Beta) {
+    $manifestPath = Join-Path $package 'manifest.xml'
+    [xml]$manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8
+    $manifest.Manifest.Name = 'Probably 500 Pills Beta'
+    $manifest.Manifest.ModVersion = '0.2.45-beta.4'
+    $manifest.Manifest.Description += [Environment]::NewLine + 'Beta build.'
+    $versions = $manifest.Manifest.SelectSingleNode('GameVersions')
+    $versions.RemoveAll()
+    $version = $manifest.CreateElement('Version')
+    $version.InnerText = '1.0.0.16'
+    [void]$versions.AppendChild($version)
+    $manifest.Save($manifestPath)
+
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $package 'Localization') -Filter '*.csv' -File) {
+        $localization = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
+        $localization = $localization -replace '(?m)^(mod_name,"[^"\r\n]+)"', '$1 Beta"'
+        [IO.File]::WriteAllText($file.FullName, $localization, [Text.UTF8Encoding]::new($false))
+    }
+}
 
 if ($IncludeLunSir) {
     $compatibility = Join-Path $PSScriptRoot '..\Compatibility\LunSirPromotion'

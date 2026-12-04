@@ -13,6 +13,7 @@ namespace DreamDustPackaging
         internal const string PatentMedicineId = "MedicineCraftingbyKuon";
         private static ConfigEntry<bool> discardEmptyPackages;
         private readonly PhagimycinCertification phagimycinCertification = new PhagimycinCertification();
+        internal static bool PatentCompatibilityEnabled { get; private set; }
 
         internal static bool DiscardEmptyPackages
         {
@@ -21,9 +22,13 @@ namespace DreamDustPackaging
 
         public void Init(ModManifest manifest)
         {
-            discardEmptyPackages = ModHelper.GetConfig(Id).Define("discard_empty_packages", false, "",
+            ModConfig config = ModHelper.GetConfig(Id);
+            discardEmptyPackages = config.Define("discard_empty_packages", false, "",
                 () => Text("config_discard_empty_packages"),
                 () => Text("config_discard_empty_packages_tooltip"), false);
+            PatentCompatibilityEnabled = config.Define("patent_medicine_compatibility", true, "",
+                () => Text("config_patent_medicine_compatibility"),
+                () => Text("config_patent_medicine_compatibility_tooltip"), requiresRestart: true).Value;
             ModHook.OnModItemDirectoryInit += Package.Register;
             UnityEngine.Debug.Log("[DreamDustPackaging] Ready: 20 pack sizes for seven medicines.");
         }
@@ -46,15 +51,17 @@ namespace DreamDustPackaging
     }
 
     [HarmonyPatch(typeof(SlotMarker), "TryAcceptOnce")]
-    internal static class DiscardEmptiedPackage
+    internal static class PackageTransfer
     {
         private static void Prefix(SlotMarker __instance, out PackagingInventory __state)
         {
             __state = null;
-            if (!PackagingMod.DiscardEmptyPackages || __instance.item == null)
+            if (__instance.item == null)
                 return;
 
             var source = __instance.item.parentInventory as PackagingInventory;
+            if (source == null)
+                return;
             GameInventory destination = __instance.targetItem == null
                 ? __instance.inventory
                 : __instance.targetItem.parentInventory;
@@ -64,11 +71,15 @@ namespace DreamDustPackaging
 
         private static void Postfix(int __result, PackagingInventory __state)
         {
-            if (__result <= 0 || __state == null || __state.childItems.Count != 0)
+            if (__result <= 0 || __state == null)
                 return;
 
             GameItem box = GraphUtils.FindParentType<GameItem>(__state, null, null);
-            if (box != null)
+            if (box == null || box.contentWindow == null || box.contentWindow.childElement != __state)
+                return;
+            if (box.IsTag(Package.RepackedTag))
+                Package.SetRepacked(box, false);
+            if (PackagingMod.DiscardEmptyPackages && __state.childItems.Count == 0)
                 ModHelper.StartCoroutine(PackagingMod.Id, DiscardAfterTransfer(box, __state));
         }
 
@@ -85,6 +96,9 @@ namespace DreamDustPackaging
 
     internal sealed class Medicine
     {
+        private const string LegacyImmunivaxId = "PE_immunivax";
+        private const string NativeImmunivaxId = "large_purple_injector";
+
         internal readonly string ItemId;
         internal readonly string SpriteStem;
         internal readonly int CellsPerItem;
@@ -109,6 +123,22 @@ namespace DreamDustPackaging
                 cellsPerItem, sizes)
         {
             PatentMedicine = true;
+        }
+
+        internal string ProductionItemId
+        {
+            get
+            {
+                return ItemId == LegacyImmunivaxId && PhagimycinCertification.UsesNativeImmunivax
+                    ? NativeImmunivaxId : ItemId;
+            }
+        }
+
+        internal bool MatchesItem(string id)
+        {
+            // Keep the case ID and accept legacy contents while the patent mod migrates old saves.
+            return id == ItemId || id == ProductionItemId
+                || (!PackagingMod.PatentCompatibilityEnabled && ItemId == LegacyImmunivaxId && id == NativeImmunivaxId);
         }
 
         internal string Name
@@ -171,19 +201,24 @@ namespace DreamDustPackaging
             }
         }
 
+        internal bool SupportsResealing
+        {
+            get { return layoutSuffix == "_large" || Medicine.ItemId == "pink_alt_injector"; }
+        }
+
         internal string OpenedSpriteKey
         {
-            get
-            {
-                return layoutSuffix == "_large" || Medicine.ItemId == "pink_alt_injector"
-                    ? SpriteKey + "_opened" : null;
-            }
+            get { return SupportsResealing ? SpriteKey + "_opened" : null; }
         }
 
         internal int InventoryWidth
         {
             get
             {
+                if (Medicine.CellsPerItem == 3)
+                    return Capacity / 5 * Medicine.CellsPerItem;
+                if (Medicine.CellsPerItem == 6)
+                    return Capacity == 2 ? 4 : 8;
                 if (Medicine.PatentMedicine && Medicine.CellsPerItem == 4)
                     return Medicine.ItemId == "salve" ? (Capacity == 3 ? 2 : 4) : (Capacity == 10 ? 8 : 4);
                 if (Medicine.CellsPerItem == 4)
@@ -200,6 +235,7 @@ namespace DreamDustPackaging
         internal const string LicensedPhagimycin = "phagimycin_pill";
         internal const string BoxPrefix = "pps_dream_dust_box_";
         internal const string FactorySealTag = "PPS_MED_PACK_FACTORY_SEAL";
+        internal const string RepackedTag = "PPS_MED_PACK_REPACKED";
         private static readonly string[] MedicineTypes =
         {
             "MEDICAL", "HOUSEHOLD_GOOD", "NARCOTIC", "SUBSTANCE", "POISON", "CONTRABAND"
@@ -220,7 +256,9 @@ namespace DreamDustPackaging
             new Medicine("pink_injector", "quantity_injectors", 4, 5, 10),
             new Medicine("PE_immunivax", "quantity_injectors", 4, 2, 5),
             new Medicine("black_injector", "quantity_injectors", 4, 2, 5),
-            new Medicine("salve", "quantity_salve", 4, 3, 6)
+            new Medicine("salve", "quantity_salve", 4, 3, 6),
+            new Medicine("blue_blood_bag", "quantity_bags", 6, 2, 4, 8),
+            new Medicine("pure_white_injector", "quantity_injector_units", 3, 5, 10, 20)
         };
         private static readonly Medicine LicensedPills =
             new Medicine(LicensedPhagimycin, "quantity_tablets", 1, 10, 20, 50);
@@ -281,10 +319,11 @@ namespace DreamDustPackaging
         internal static Medicine FindProductionMedicine(string id)
         {
             Medicine original = FindMedicine(id);
-            if (original != null || !ModHelper.IsModRunning(PackagingMod.PatentMedicineId))
+            if (original != null || !PackagingMod.PatentCompatibilityEnabled
+                || !ModHelper.IsModRunning(PackagingMod.PatentMedicineId))
                 return original;
             foreach (Medicine medicine in PatentMedicines)
-                if (medicine.ItemId == id && ChemFinisherRecipe.GetRecipeById(id) != null)
+                if (medicine.ProductionItemId == id && ChemFinisherRecipe.GetRecipeById(id) != null)
                     return medicine;
             return null;
         }
@@ -332,7 +371,7 @@ namespace DreamDustPackaging
 
             inventory.mayInventoryAddItemFunc = delegate(GameItem item, GameInventory target)
             {
-                return item.identifier == (FindBox(box.identifier) ?? spec).Medicine.ItemId && GeneralHelper.IsItemOwned(item)
+                return (FindBox(box.identifier) ?? spec).Medicine.MatchesItem(item.identifier) && GeneralHelper.IsItemOwned(item)
                     && GeneralHelper.IsItemOwned(box);
             };
             inventory.mayInventoryRemoveItemFunc = delegate(GameItem item, GameInventory target)
@@ -343,6 +382,14 @@ namespace DreamDustPackaging
             {
                 return item.parentInventory == target ? item.unitCount : Math.Max(0, capacity - Count(target));
             };
+
+            MachineryButton repackButton = null;
+            if (spec.SupportsResealing)
+            {
+                repackButton = new MachineryButton(PackagingMod.Text("button_repack"), null, -1, -1);
+                repackButton.Hide();
+                window.AddHeaderButton(repackButton);
+            }
 
             Action refresh = delegate
             {
@@ -356,20 +403,54 @@ namespace DreamDustPackaging
                     box.SetGameItemType("LUXURY_ITEM");
                 else
                     box.RemoveGameItemType("LUXURY_ITEM");
+
+                if (repackButton != null)
+                {
+                    if (HasClosedAppearance(box))
+                    {
+                        if (repackButton.Hide())
+                            window.Validate();
+                    }
+                    else
+                    {
+                        string label = PackagingMod.Text("button_repack");
+                        if (repackButton.text != label)
+                            repackButton.SetText(label);
+                        string reason = RepackBlockReason(box, inventory);
+                        repackButton.SetDescription(reason ?? PackagingMod.Text("button_repack_description"));
+                        repackButton.SetDisabled(reason != null);
+                        if (repackButton.Show())
+                            window.Validate();
+                    }
+                }
             };
+            if (repackButton != null)
+                repackButton.SetCallback(delegate
+                {
+                    if (IsLiveBox(box, window) && !HasClosedAppearance(box)
+                        && RepackBlockReason(box, inventory) == null)
+                        SetRepacked(box, true);
+                    refresh();
+                });
+
             bool checkingRemoval = false;
             Action refreshAfterRemoval = delegate
             {
                 refresh();
-                if (!IsLiveBox(box, window) || checkingRemoval || !box.IsTag(FactorySealTag) || Count(inventory) >= capacity)
+                if (!IsLiveBox(box, window) || checkingRemoval || !HasClosedAppearance(box) || Count(inventory) >= capacity)
                     return;
 
                 // The game temporarily expels items when moving or sorting them within the same box.
                 Action confirmRemoval = delegate
                 {
                     checkingRemoval = false;
-                    if (IsLiveBox(box, window) && Count(inventory) < capacity && box.IsTag(FactorySealTag))
+                    if (IsLiveBox(box, window) && Count(inventory) < capacity)
+                    {
                         SetFactorySeal(box, false);
+                        SetRepacked(box, false);
+                    }
+                    if (repackButton != null)
+                        refresh();
                 };
                 checkingRemoval = true;
                 if (ModHelper.StartCoroutine(PackagingMod.Id, AfterInventoryChange(confirmRemoval)) == null)
@@ -463,6 +544,35 @@ namespace DreamDustPackaging
                 RefreshPackageSprite(box);
         }
 
+        internal static void SetRepacked(GameItem box, bool repacked)
+        {
+            if (box.SetEnableDisableTag(RepackedTag, repacked))
+                RefreshPackageSprite(box);
+        }
+
+        internal static bool HasClosedAppearance(GameItem box)
+        {
+            return box.IsTag(FactorySealTag) || box.IsTag(RepackedTag);
+        }
+
+        private static string RepackBlockReason(GameItem box, GameInventory inventory)
+        {
+            PackageSize spec = FindBox(box.identifier);
+            if (spec == null || !spec.SupportsResealing
+                || !GeneralHelper.IsItemOwned(box) || LockHelper.IsCurrentlyLocked(box))
+                return PackagingMod.Text("button_repack_unavailable");
+
+            int units = Count(inventory);
+            if (units < spec.Capacity)
+                return PackagingMod.Text("button_repack_missing", spec.Medicine.Quantity(spec.Capacity - units));
+            if (units != spec.Capacity)
+                return PackagingMod.Text("button_repack_contents");
+            foreach (GameItem item in inventory.childItems)
+                if (!spec.Medicine.MatchesItem(item.identifier) || !GeneralHelper.IsItemEffectivelyOwned(item))
+                    return PackagingMod.Text("button_repack_contents");
+            return null;
+        }
+
         private static void RefreshPackageSprite(GameItem box)
         {
             var element = box as GameItemElement;
@@ -498,7 +608,7 @@ namespace DreamDustPackaging
             if (__instance.spriteAtlasPath != PackagingMod.Id || !__instance.useSpriteFromMod || __result == null)
                 return;
 
-            if (__0 == __instance.spritePath && !__instance.IsTag(Package.FactorySealTag))
+            if (__0 == __instance.spritePath && !Package.HasClosedAppearance(__instance))
             {
                 PackageSize spec = Package.FindBox(__instance.identifier);
                 string openedKey = spec == null ? null : spec.OpenedSpriteKey;
@@ -593,9 +703,29 @@ namespace DreamDustPackaging
             int units = Package.Count(contents);
             __result.AddLine(PackagingMod.Text("tooltip_quantity", units, spec.Capacity));
             if (units > 0)
+            {
                 __result.AddLine(PackagingMod.Text("tooltip_purity", Package.AveragePurity(contents, units)));
+                if (spec.SupportsResealing)
+                {
+                    double minimum = double.PositiveInfinity;
+                    double maximum = double.NegativeInfinity;
+                    foreach (GameItem item in contents.childItems)
+                    {
+                        if (item.unitCount <= 0)
+                            continue;
+                        double purity = ChemicalProductHelper.GetPurity(item);
+                        minimum = Math.Min(minimum, purity);
+                        maximum = Math.Max(maximum, purity);
+                    }
+                    if (Math.Round(minimum, 2) < Math.Round(maximum, 2))
+                        __result.AddLine(PackagingMod.Text("tooltip_purity_range", minimum, maximum));
+                }
+            }
             bool sealedCase = __instance.IsTag(Package.FactorySealTag);
-            __result.AddLine(PackagingMod.Text(sealedCase ? "tooltip_sealed" : "tooltip_opened"), bold: true);
+            string sealStatus = sealedCase ? "tooltip_sealed" : "tooltip_opened";
+            if (!sealedCase && __instance.IsTag(Package.RepackedTag))
+                sealStatus = "tooltip_repacked";
+            __result.AddLine(PackagingMod.Text(sealStatus), bold: true);
             if (sealedCase)
                 __result.AddLine(PackagingMod.Text("tooltip_seal_bonus"));
         }
@@ -696,7 +826,7 @@ namespace DreamDustPackaging
             int highestFeedback = int.MinValue;
             foreach (GameItem medicine in contents.childItems)
             {
-                if (medicine.identifier != box.Medicine.ItemId || medicine.unitCount <= 0
+                if (!box.Medicine.MatchesItem(medicine.identifier) || medicine.unitCount <= 0
                     || medicine.IsTag("ITEM_BEHIND_LOCK_TAG") || !medicine.IsTag("CHEMICAL_INTENT_TAG"))
                     continue;
                 int feedback = ChemicalFeedbackHelper.GetItemFeedbackLevel(medicine);
@@ -750,7 +880,8 @@ namespace DreamDustPackaging
         {
             PackageSize box = Package.FindBox(__0.identifier);
             if (box == null || __0.IsTag("IGNORE_CHILD_VALUE")
-                || (__1 == ItemFeature.ValueStage.Final && !box.Medicine.PatentMedicine))
+                || (__1 == ItemFeature.ValueStage.Final
+                    && (!box.Medicine.PatentMedicine || !PackagingMod.PatentCompatibilityEnabled)))
                 return;
 
             string category = __1 == ItemFeature.ValueStage.Innate
@@ -806,7 +937,8 @@ namespace DreamDustPackaging
             PackageSize box = Package.FindBox(__0.identifier);
             if (box != null && box.Medicine.PatentMedicine)
             {
-                __result = CanBuyPatentPackage(__instance, __0, box.Medicine);
+                if (PackagingMod.PatentCompatibilityEnabled)
+                    __result = CanBuyPatentPackage(__instance, __0, box.Medicine);
                 return;
             }
             string medicineId = box == null ? __0.identifier : box.Medicine.ItemId;
@@ -861,7 +993,7 @@ namespace DreamDustPackaging
             if (contents == null || contents.childItems.Count == 0)
                 return false;
             foreach (GameItem item in contents.childItems)
-                if (item.identifier != medicine.ItemId || item.unitCount <= 0
+                if (!medicine.MatchesItem(item.identifier) || item.unitCount <= 0
                     || !client.IsClientBuyingThisItem(item, false))
                     return false;
             return true;
@@ -1183,9 +1315,10 @@ namespace DreamDustPackaging
                 return;
             }
             GameItem source = input.childItem;
-            ChemFinisherRecipe recipe = ChemFinisherRecipe.GetRecipeById(medicine.ItemId);
+            string itemId = medicine.ProductionItemId;
+            ChemFinisherRecipe recipe = ChemFinisherRecipe.GetRecipeById(itemId);
             if (recipe == null || recipe.requiredVolume <= 0)
-                throw new InvalidOperationException("The original recipe is unavailable: " + medicine.ItemId);
+                throw new InvalidOperationException("The original recipe is unavailable: " + itemId);
             int volume = checked(recipe.requiredVolume * size);
             if (source == null || !GeneralHelper.IsItemOwned(source)
                 || !MachineChemFinisher.CanOutput(machine, input) || WaterHelper.GetTotalVolume(source) < volume)
@@ -1222,7 +1355,7 @@ namespace DreamDustPackaging
                 int[] remaining = (int[])(medicine.PatentMedicine ? before : consumed).Clone();
                 for (int n = 0; n < size; n++)
                 {
-                    GameItem vial = DirectoryMaster.Item(medicine.ItemId, true);
+                    GameItem vial = DirectoryMaster.Item(itemId, true);
                     vials.Add(vial);
                     ChemicalHelper.RemoveAllLiquid(vial);
                     int[] portion = WaterHelper.SplitProportionally(remaining, recipe.requiredVolume);

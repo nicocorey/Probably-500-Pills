@@ -1,40 +1,57 @@
 [h1]Probably Stolen: Maybe 500 Pills[/h1]
-[b]Name change[/b] — This mod is now called [i]Probably Stolen: Maybe 500 Pills[/i]. It’s the same Workshop item, so existing subscriptions will keep receiving updates. Thanks to the group chat members who suggested the new name!
+[i]Tired of dragging hundreds of loose pills across shelves and counters one by one? Now you can press, certify, and sell them by the case.[/i]
 
-Produce, store and trade reusable packs for seven base-game medicines in Probably Stolen. Each case holds actual items. Take out what you need or put the whole case on the counter.
+This mod brings a full bulk-packaging system to [i]Probably Stolen[/i], covering all [b]7 base-game medicines[/b] and offering deep compatibility with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Patent Medicine Crafting & Certification[/url] for [b]7 patent medicines[/b]. Every case holds real, individual items—pull out a single dose when you need it, or drop the whole box onto the counter.
 
-[h2]20 pack sizes[/h2]
+[hr][/hr]
+
+[h2]★ Full Compatibility: Patent Medicine Crafting & Certification[/h2]
+Enable [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Patent Medicine Crafting & Certification[/url] alongside this mod to unlock seamless whole-case integration automatically (works completely standalone for base-game medicines; you can also toggle [b]Patent Medicine Crafting & Certification compatibility[/b] in the Mods menu and restart to apply—existing cases can still be opened and emptied when disabled):
 [list]
-[*]Dream Dust: 5 / 10 / 30 vials
-[*]Nightmare Dust: 5 / 10 / 15 vials
-[*]Caffeine Pill, Phanta Pill and Birth Control Pill: 10 / 20 / 50 tablets each
-[*]Zyanide Pill: 5 / 10 / 15 tablets
-[*]Nomore Injector: 5 / 10 injectors
+[*][b]Whole-case crafting[/b] — Select any unlocked patent medicine recipe in the Chem Finisher and press full cases straight out of the machine.
+[*][b]Certify & extract without unpacking[/b] — Drop full or partially filled cases directly into the certification machine's medicine slot. Every item inside is evaluated individually:
+  • [b]Phagimycin licensing[/b]: Certifying Unlicensed Phagimycin cases converts them in place into matching Licensed Phagimycin cases, preserving quantity and purity—factory-sealed cases even keep their seal and +5% bonus.
+  • [b]In-place certification & top-ups[/b]: Certify injectors, Blue Blood, and Naloxgone right inside their cases and refresh outer labels automatically. Partially certified cases let you top up only the uncertified units.
+  • [b]Isotope extraction[/b]: Works with the standard extraction button and donor rules. (Nightingale Salve follows the patent medicine mod's rules and cannot be placed in the certification slot.)
+[*][b]Synced price breakdowns[/b] — Counter breakdowns accurately display certification price entries and Unlicensed Phagimycin black-market markups.
 [/list]
 
-[h2]Production, scavenging and deliveries[/h2]
+[h2]📦 Supported Pack Sizes[/h2]
+[b]Base-Game Medicines (7 medicines · 20 sizes)[/b]
 [list]
-[*][b]Production[/b] — Choose a base-game recipe in the Chem Finisher. Fit 1–3 chemical modules in the Packaging Modules panel to unlock pack sizes. Cases made with four modules qualify as Luxury Items at 99% average purity or higher.
-[*][b]Scavenging and buying[/b] — Packs occasionally turn up in Medical Bay and Service Department supply crates, Security Department evidence lockers and selected vendor stock. Scavengers may offer Birth Control Pill cases, and petty thieves may offer Caffeine Pill cases. Loot and secondhand offers can contain anything from one unit to a full case.
-[*][b]Dream Dust deliveries[/b] — Mix cases and loose vials in weekly Cartel deliveries. The handover counts the quantity and purity of the vials received and takes any cases it empties.
+[*][b]Dream Dust[/b]: 5 / 10 / 30 vials
+[*][b]Nightmare Dust[/b]: 5 / 10 / 15 vials
+[*][b]Caffeine Pill / Phanta Pill / Birth Control Pill[/b]: 10 / 20 / 50 tablets each
+[*][b]Zyanide Pill[/b]: 5 / 10 / 15 tablets
+[*][b]Nomore Injector[/b]: 5 / 10 injectors
 [/list]
 
-[h2]Seals and trade[/h2]
+[b]Patent Medicine Integration (7 medicines · 20 sizes, including licensed cases)[/b]
 [list]
-[*][b]5% premium for sealed cases[/b] — Cases made in the Chem Finisher come sealed. You can inspect or rearrange the contents without breaking the seal. Removing an item breaks it. Opened cases can be refilled and reused.
-[*][b]Buyers assess the contents[/b] — Repeat customers accept different pack sizes of the same medicine. Buyers looking for Substance or Contraband check the items inside, and luxury buyers recognize qualifying cases. Base-game purity, contraband and budget rules still apply.
-[*][b]Whole-case price breakdown[/b] — Hover over a case to see its quantity, average purity, contraband level and seal state. Expand its price breakdown at the counter to see the condition and contraband markups applied to the contents. The Luxury Item tag affects buyer interest. The seal premium is calculated separately.
+[*][b]Unlicensed / Licensed Phagimycin Pills[/b]: 10 / 20 / 50 tablets
+[*][b]Oxymo Injector[/b]: 5 / 10 injectors
+[*][b]Immunivax Injector / Synaprest Injector[/b]: 2 / 5 injectors each
+[*][b]Nightingale Salve[/b]: 3 / 6 jars
+[*][b]Blue Blood[/b]: 2 / 4 / 8 bags
+[*][b]Naloxgone[/b]: 5 / 10 / 20 injectors
 [/list]
 
-[h2]Installation and compatibility[/h2]
-Subscribe, review and enable the mod in the in-game menu, then restart when prompted. This is a standalone mod with Simplified Chinese and English text. LunSir Promotion v0.6.2 can also accept Dream Dust cases for weekly deliveries.
-
-Before uninstalling, retrieve the medicines from the cases and the modules from the Packaging Modules panel, then save.
-
-[h2]My other mods[/h2]
+[h2]⚙️ How It Works[/h2]
 [list]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3835897338]LunSir's Promotion[/url] — Weekly deliveries support boxed Dream Dust in v0.6.2.
+[*][b]Dedicated Packaging Bay[/b] — Fit 1–3 Chemical Equipment Modules into the Chem Finisher's Packaging Modules panel to unlock larger case sizes. Cases pressed with [b]4 modules[/b] earn the [b]Luxury Item[/b] tag whenever their average purity hits [b]lab grade (99%)[/b].
+[*][b]Factory Seals (+5% Premium)[/b] — Freshly crafted cases come factory-sealed for a [b]+5% sale bonus[/b]. Inspecting or organizing inside the case won't break the seal—only removing an item breaks it and switches the sprite to its opened state.
+[*][b]Free Resealing & Auto-Discard[/b] — Refill any unlocked current case you own with matching medicine and click [b]Reseal[/b] in the title bar to restore its intact look for free (supports mixed purities with average & range displayed on hover; the +5% bonus stays exclusive to factory seals). Want empty boxes gone automatically? Toggle [b]Discard empty medicine cases[/b] in the Mods menu.
+[*][b]Loot, Trade & Deliveries[/b] — Find full or partial cases in Medical Bay and Service Department crates, Security Department evidence lockers, and select vendors (including scavengers and petty thieves). Repeat, substance, contraband, and luxury buyers all inspect actual contents. Weekly Cartel deliveries and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3835897338]LunSir's Promotion[/url] (v0.6.2) accept mixed boxed and loose Dream Dust.
+[/list]
+
+[h2]📋 Installation, Languages & Removal[/h2]
+Subscribe, review and enable the mod in the in-game Mods menu, then restart when prompted. Includes [b]Simplified Chinese, English, and Russian[/b] localization.
+[b]Before uninstalling, empty all medicine cases, remove any modules from the Packaging Modules panel, and save your game.[/b]
+
+[h2]🔗 My Other Mods[/h2]
+[list]
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3835897338]LunSir's Promotion[/url] — Accepts Dream Dust cases for weekly deliveries (v0.6.2+)
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3831408246]Reagent Purifier[/url]
 [/list]
 
-Made by GPT
+Made by GPT & Gemini

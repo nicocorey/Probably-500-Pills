@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 
 namespace DreamDustPackaging
@@ -9,12 +11,15 @@ namespace DreamDustPackaging
     internal sealed class PhagimycinCertification
     {
         private const string Machine = "MedicineCraftingbyKuon.CertificateMachine";
+        private const string BatchAdapter = "MedicineCraftingbyKuon.CertifierBatchAdapter";
+        internal static bool UsesNativeImmunivax { get; private set; }
         private Harmony harmony;
         private readonly List<MethodBase> targets = new List<MethodBase>();
 
         internal void Enable()
         {
-            ModHook.OnModAssetsLoaded += OnAssetsLoaded;
+            if (PackagingMod.PatentCompatibilityEnabled)
+                ModHook.OnModAssetsLoaded += OnAssetsLoaded;
         }
 
         private void OnAssetsLoaded(LoadedMod mod)
@@ -25,9 +30,13 @@ namespace DreamDustPackaging
             LoadedMod provider = ModLoader.Mods.Find(m => m.Manifest.ID == PackagingMod.PatentMedicineId);
             if (provider == null || !provider.IsEnabled)
                 return;
-            if (provider.Manifest.ModVersion != "2026.11.29.2")
+            string version = provider.Manifest.ModVersion;
+            bool workshopAdapter = version == "2026.12.03.2" || version == "2026.12.03.5";
+            UsesNativeImmunivax = workshopAdapter || version == "2026.11.30.1";
+            if (!UsesNativeImmunivax && version != "2026.11.29.2")
             {
-                UnityEngine.Debug.LogWarning("[DreamDustPackaging] Whole-case certification supports Patent Medicine 2026.11.29.2.");
+                UnityEngine.Debug.LogWarning("[DreamDustPackaging] Unsupported Patent Medicine version for whole-case certification: "
+                    + version);
                 return;
             }
 
@@ -37,31 +46,44 @@ namespace DreamDustPackaging
                 PhagimycinCertificationPatches.CanLoad = ModReflect.StaticMethod<Func<GameItem, bool>>(
                     "MedicineCraftingbyKuon.BrandCertification", "CanLoad");
 
-                MethodBase commit = ModReflect.Target(Machine, "Commit");
+                string planner = UsesNativeImmunivax ? BatchAdapter : Machine;
+                MethodBase commit = ModReflect.Target(planner, "Commit");
                 targets.Add(commit);
                 harmony.Patch(commit, prefix: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "BeforeCommit"),
                     postfix: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "AfterCommit"),
                     transpiler: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "ReplacePowerCall"));
 
-                MethodBase preview = ModReflect.Target(Machine, "Preview");
+                MethodBase preview = ModReflect.Target(planner, "Preview");
                 targets.Add(preview);
-                harmony.Patch(preview, postfix: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "AfterPreview"),
+                harmony.Patch(preview, postfix: UsesNativeImmunivax ? null
+                    : new HarmonyMethod(typeof(PhagimycinCertificationPatches), "AfterPreview"),
                     transpiler: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "ExpandPreviewItems"));
 
-                MethodBase extractPreview = ModReflect.Target(Machine, "ExtractionPreview");
+                MethodBase extractPreview = ModReflect.Target(planner, "ExtractionPreview");
                 targets.Add(extractPreview);
                 harmony.Patch(extractPreview,
                     transpiler: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "ExpandPreviewItems"));
 
-                MethodBase filter = ModReflect.Target(Machine, "<.ctor>b__45_3",
-                    new[] { typeof(GameItem), typeof(GameInventory) });
+                if (UsesNativeImmunivax)
+                {
+                    MethodBase reason = ModReflect.Target(Machine, "Reason");
+                    targets.Add(reason);
+                    harmony.Patch(reason, postfix: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "AfterBatchReason"));
+                }
+
+                MethodBase filter = workshopAdapter
+                    ? ModReflect.Target(BatchAdapter, "CanPlace", new[] { typeof(GameItem), typeof(GameItem) })
+                    : ModReflect.Target(Machine, UsesNativeImmunivax ? "<.ctor>b__35_3" : "<.ctor>b__45_3",
+                        new[] { typeof(GameItem), typeof(GameInventory) });
                 targets.Add(filter);
-                harmony.Patch(filter, postfix: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "AllowCase"));
-                UnityEngine.Debug.Log("[DreamDustPackaging] Whole-case patent medicine certification ready.");
+                harmony.Patch(filter, postfix: new HarmonyMethod(typeof(PhagimycinCertificationPatches),
+                    workshopAdapter ? "AllowCaseInTray" : "AllowCase"));
+                UnityEngine.Debug.Log("[DreamDustPackaging] Whole-case patent medicine certification ready. Patent Medicine "
+                    + version + ".");
             }
             catch (Exception error)
             {
-                Disable();
+                RemoveCertificationHooks();
                 UnityEngine.Debug.LogError("[DreamDustPackaging] Whole-case certification unavailable: " + error);
             }
         }
@@ -69,6 +91,12 @@ namespace DreamDustPackaging
         internal void Disable()
         {
             ModHook.OnModAssetsLoaded -= OnAssetsLoaded;
+            RemoveCertificationHooks();
+            UsesNativeImmunivax = false;
+        }
+
+        private void RemoveCertificationHooks()
+        {
             for (int i = targets.Count - 1; i >= 0; i--)
                 harmony.Unpatch(targets[i], HarmonyPatchType.All, harmony.Id);
             targets.Clear();
@@ -86,6 +114,13 @@ namespace DreamDustPackaging
                 __result = EligibleContents(__0) != null;
         }
 
+        private static void AllowCaseInTray(GameItem __0, GameItem __1, ref bool __result)
+        {
+            // Retain CanPlace's machine, ownership and display-only checks for the outer case.
+            if (!__result && __1 != null && __1 != __0 && !GeneralHelper.IsDisplayOnly(__1))
+                AllowCase(__1, __0, ref __result);
+        }
+
         private static GameInventory EligibleContents(GameItem box)
         {
             PackageSize spec = Package.FindBox(box.identifier);
@@ -97,7 +132,7 @@ namespace DreamDustPackaging
             if (contents == null || contents.childItems.Count == 0 || Package.Count(contents) > spec.Capacity)
                 return null;
             foreach (GameItem item in contents.childItems)
-                if (item.identifier != spec.Medicine.ItemId || !GeneralHelper.IsItemEffectivelyOwned(item)
+                if (!spec.Medicine.MatchesItem(item.identifier) || !GeneralHelper.IsItemEffectivelyOwned(item)
                     || !CanLoad(item))
                     return null;
             return contents;
@@ -157,37 +192,52 @@ namespace DreamDustPackaging
             return index;
         }
 
-        private static bool WholeCasesPlanned(object batch, GameInventory drugs)
+        private static IEnumerable<GameItem> PlannedDrugs(object batch)
         {
-            var planned = new HashSet<GameItem>(ModReflect.Get<List<GameItem>>(batch, "Items"));
-            foreach (GameItem box in drugs.childItems)
+            // The newer adapter records (GameItem, CertificateWork) for each planned dose.
+            foreach (object entry in ModReflect.Get<IEnumerable>(batch, "Items"))
             {
-                PackageSize spec = Package.FindBox(box.identifier);
-                if (spec == null || spec.Medicine.ItemId != Package.UnlicensedPhagimycin)
+                var drug = entry as GameItem;
+                if (drug == null)
+                    drug = (GameItem)((ITuple)entry)[0];
+                yield return drug;
+            }
+        }
+
+        private static bool WholeCasesPlanned(object batch)
+        {
+            var planned = new HashSet<GameItem>(PlannedDrugs(batch));
+            var checkedBoxes = new HashSet<GameItem>();
+            foreach (GameItem pill in planned)
+            {
+                GameItem box = ParentCase(pill);
+                PackageSize spec = box == null ? null : Package.FindBox(box.identifier);
+                if (spec == null || spec.Medicine.ItemId != Package.UnlicensedPhagimycin || !checkedBoxes.Add(box))
                     continue;
-                GameInventory contents = EligibleContents(box);
-                if (contents == null)
-                    continue;
-                int count = 0;
-                foreach (GameItem pill in contents.childItems)
-                    if (planned.Contains(pill))
-                        count++;
-                if (count > 0 && count != contents.childItems.Count)
-                    return false;
+                var contents = (GameInventory)box.contentWindow.childElement;
+                foreach (GameItem tablet in contents.childItems)
+                    if (!planned.Contains(tablet))
+                        return false;
             }
             return true;
         }
 
-        private static void AfterPreview(object __result, GameGridInventory ___drugs)
+        private static void AfterPreview(object __result)
         {
             if (__result != null && string.IsNullOrEmpty(ModReflect.Get<string>(__result, "Reason"))
-                && !WholeCasesPlanned(__result, ___drugs))
+                && !WholeCasesPlanned(__result))
                 ModReflect.Set(__result, "Reason", PackagingMod.Text("certifier_partial_phagimycin_case"));
         }
 
-        private static bool BeforeCommit(object __0, GameGridInventory ___drugs)
+        private static void AfterBatchReason(object __0, ref string __result)
         {
-            return WholeCasesPlanned(__0, ___drugs);
+            if (__result == null && !WholeCasesPlanned(__0))
+                __result = PackagingMod.Text("certifier_partial_phagimycin_case");
+        }
+
+        private static bool BeforeCommit(object __0)
+        {
+            return WholeCasesPlanned(__0);
         }
 
         private static GameItem ParentCase(GameItem pill)
@@ -203,7 +253,7 @@ namespace DreamDustPackaging
             bool committed = false;
             try
             {
-                foreach (GameItem pill in ModReflect.Get<List<GameItem>>(batch, "Items"))
+                foreach (GameItem pill in PlannedDrugs(batch))
                 {
                     GameItem box = ParentCase(pill);
                     PackageSize before = box == null ? null : Package.FindBox(box.identifier);
@@ -220,8 +270,9 @@ namespace DreamDustPackaging
                     PackageSize after = Package.PhagimycinCounterpart(before, true);
                     if (after == null || !DirectoryMaster.Has<GameItem>(after.Id))
                         return false;
-                    changed.Add(box, box.IsTag(Package.FactorySealTag));
-                    Package.ChangePhagimycinCase(box, after, false);
+                    bool sealedCase = box.IsTag(Package.FactorySealTag);
+                    changed.Add(box, sealedCase);
+                    Package.ChangePhagimycinCase(box, after, sealedCase);
                 }
 
                 committed = PowerHelper.DrawPowerSource(battery, power);
@@ -243,7 +294,7 @@ namespace DreamDustPackaging
             if (!__result)
                 return;
             var refreshed = new HashSet<GameItem>();
-            foreach (GameItem pill in ModReflect.Get<List<GameItem>>(__0, "Items"))
+            foreach (GameItem pill in PlannedDrugs(__0))
             {
                 GameItem box = ParentCase(pill);
                 if (box != null && box.contentWindow != null && refreshed.Add(box))

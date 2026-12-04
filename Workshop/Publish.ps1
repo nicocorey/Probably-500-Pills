@@ -76,7 +76,8 @@ $localization = Join-Path $content 'Localization'
 $textureFiles = @(Get-ChildItem -LiteralPath (Join-Path $modFolder 'Textures\Items') -Filter '*.png' -File)
 if ($textureFiles.Count -lt 40) { throw 'Expected the 20 sealed and 20 opened textures.' }
 Copy-Item -LiteralPath $textureFiles.FullName -Destination $textures
-foreach ($lang in 'zh', 'en') {
+$languages = @('zh', 'en', 'ru')
+foreach ($lang in $languages) {
     Copy-Item -LiteralPath (Join-Path $modFolder "Localization\$lang.csv") -Destination $localization
 }
 Copy-Item -LiteralPath $manifestPath, $assembly, $cover -Destination $content
@@ -101,7 +102,7 @@ if ($itemId -eq '0') {
 $lines += '}'
 [IO.File]::WriteAllLines($vdf, [string[]]$lines, $utf8)
 
-Write-Host "Prepared v$($manifest.ModVersion) | app $appId | $($textureFiles.Count) textures | 2 locales"
+Write-Host "Prepared v$($manifest.ModVersion) | app $appId | $($textureFiles.Count) textures | $($languages.Count) locales"
 Write-Host "Content: $content"
 Write-Host "Workshop VDF: $vdf"
 if ($itemId -eq '0') {

@@ -22,6 +22,7 @@ $references = @(
 $source = Join-Path $PSScriptRoot 'DreamDustPackaging.cs'
 $randomStock = Join-Path $PSScriptRoot 'RandomPackageStock.cs'
 $certification = Join-Path $PSScriptRoot 'PhagimycinCertification.cs'
+$quickSell = Join-Path $PSScriptRoot 'QuickSellCaseProtection.cs'
 $package = Join-Path $PSScriptRoot '..\Mods\DreamDustPackaging'
 if ($Beta) {
     $betaPackage = Join-Path $PSScriptRoot '..\Beta\Mods\DreamDustPackaging'
@@ -31,7 +32,7 @@ if ($Beta) {
     $package = $betaPackage
 }
 $output = Join-Path $package 'DreamDustPackaging.dll'
-& $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /codepage:65001 "/out:$output" @references $source $randomStock $certification
+& $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /codepage:65001 "/out:$output" @references $source $randomStock $certification $quickSell
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)" }
 
 if ($Beta) {

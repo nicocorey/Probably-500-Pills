@@ -31,7 +31,8 @@ namespace DreamDustPackaging
             if (provider == null || !provider.IsEnabled)
                 return;
             string version = provider.Manifest.ModVersion;
-            bool workshopAdapter = version == "2026.12.03.2" || version == "2026.12.03.5";
+            bool workshopAdapter = version == "2026.12.03.2" || version == "2026.12.03.5"
+                || version == "2026.12.04.10";
             UsesNativeImmunivax = workshopAdapter || version == "2026.11.30.1";
             if (!UsesNativeImmunivax && version != "2026.11.29.2")
             {

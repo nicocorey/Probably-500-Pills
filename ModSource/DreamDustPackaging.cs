@@ -13,7 +13,9 @@ namespace DreamDustPackaging
         internal const string PatentMedicineId = "MedicineCraftingbyKuon";
         private static ConfigEntry<bool> discardEmptyPackages;
         private readonly PhagimycinCertification phagimycinCertification = new PhagimycinCertification();
+        private readonly QuickSellCaseProtection quickSellCaseProtection = new QuickSellCaseProtection();
         internal static bool PatentCompatibilityEnabled { get; private set; }
+        internal static bool QuickSellWholeCaseStockingEnabled { get; private set; }
 
         internal static bool DiscardEmptyPackages
         {
@@ -29,12 +31,24 @@ namespace DreamDustPackaging
             PatentCompatibilityEnabled = config.Define("patent_medicine_compatibility", true, "",
                 () => Text("config_patent_medicine_compatibility"),
                 () => Text("config_patent_medicine_compatibility_tooltip"), requiresRestart: true).Value;
+            QuickSellWholeCaseStockingEnabled = config.Define("quicksell_whole_case_stocking", true, "",
+                () => Text("config_quicksell_whole_case_stocking"),
+                () => Text("config_quicksell_whole_case_stocking_tooltip"), requiresRestart: true).Value;
             ModHook.OnModItemDirectoryInit += Package.Register;
             UnityEngine.Debug.Log("[DreamDustPackaging] Ready: 20 pack sizes for seven medicines.");
         }
 
-        public void OnEnable() { phagimycinCertification.Enable(); }
-        public void OnDisable() { phagimycinCertification.Disable(); }
+        public void OnEnable()
+        {
+            phagimycinCertification.Enable();
+            quickSellCaseProtection.Enable();
+        }
+
+        public void OnDisable()
+        {
+            quickSellCaseProtection.Disable();
+            phagimycinCertification.Disable();
+        }
 
         internal static string Text(string key, params object[] args)
         {
@@ -769,9 +783,13 @@ namespace DreamDustPackaging
             }
         }
 
-        private static long GetTradePrice(GameItem item)
+        internal static long GetTradePrice(GameItem item)
         {
-            long price = item.GetNegociatedValue();
+            return AddSealPremium(item, item.GetNegociatedValue());
+        }
+
+        internal static long AddSealPremium(GameItem item, long price)
+        {
             if (!item.IsTag(Package.FactorySealTag) || Package.FindBox(item.identifier) == null)
                 return price;
             long premium = price / 20;
@@ -935,10 +953,12 @@ namespace DreamDustPackaging
 
             bool isReturning = __instance.identifier == "chemical_returning_client";
             PackageSize box = Package.FindBox(__0.identifier);
+            bool matchesLuxury = box != null && box.Luxury && __0.IsTag("LUXURY_ITEM")
+                && __instance.clientBuyingTagList.Contains("LUXURY_ITEM");
             if (box != null && box.Medicine.PatentMedicine)
             {
                 if (PackagingMod.PatentCompatibilityEnabled)
-                    __result = CanBuyPatentPackage(__instance, __0, box.Medicine);
+                    __result = CanBuyPatentPackage(__instance, __0, box.Medicine, matchesLuxury);
                 return;
             }
             string medicineId = box == null ? __0.identifier : box.Medicine.ItemId;
@@ -952,8 +972,6 @@ namespace DreamDustPackaging
 
             bool buysSubstance = __instance.clientBuyingTagList.Contains("SUBSTANCE");
             bool buysContraband = __instance.clientBuyingTagList.Contains("CONTRABAND");
-            bool matchesLuxury = box.Luxury && __0.IsTag("LUXURY_ITEM")
-                && __instance.clientBuyingTagList.Contains("LUXURY_ITEM");
             if (!isReturning && !matchesLuxury
                 && ((!buysSubstance && !buysContraband)
                     || (__result && !MatchesCategory(__0, buysSubstance, buysContraband))))
@@ -984,17 +1002,20 @@ namespace DreamDustPackaging
             __result = true;
         }
 
-        private static bool CanBuyPatentPackage(StoreClient client, GameItem box, Medicine medicine)
+        private static bool CanBuyPatentPackage(StoreClient client, GameItem box, Medicine medicine, bool matchesLuxury)
         {
             if (!ModHelper.IsModRunning(PackagingMod.PatentMedicineId)
-                || LockHelper.IsCurrentlyLocked(box) || box.contentWindow == null)
+                || LockHelper.IsCurrentlyLocked(box) || box.contentWindow == null
+                || (matchesLuxury && client.IsClientRefusingItem(box, true)))
                 return false;
             var contents = box.contentWindow.childElement as GameInventory;
             if (contents == null || contents.childItems.Count == 0)
                 return false;
+            // The luxury tag supplies buying interest for the case. Each dose still faces refusal rules.
             foreach (GameItem item in contents.childItems)
                 if (!medicine.MatchesItem(item.identifier) || item.unitCount <= 0
-                    || !client.IsClientBuyingThisItem(item, false))
+                    || (matchesLuxury ? client.IsClientRefusingItem(item, false)
+                        : !client.IsClientBuyingThisItem(item, false)))
                     return false;
             return true;
         }

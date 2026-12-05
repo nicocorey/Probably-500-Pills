@@ -3,6 +3,8 @@ config_discard_empty_packages,"Выбрасывать пустые упаков�
 config_discard_empty_packages_tooltip,"Автоматически выбрасывать упаковку после успешного извлечения последней дозы."
 config_patent_medicine_compatibility,"Совместимость с модом «Производство и сертификация лекарств»"
 config_patent_medicine_compatibility_tooltip,"Включает упаковку партий, сертификацию и торговлю упаковками патентованных препаратов. Для применения перезапустите игру. Существующие упаковки можно открывать и извлекать из них препараты."
+config_quicksell_whole_case_stocking,"Выкладка целых упаковок в QuickSell"
+config_quicksell_whole_case_stocking_tooltip,"Разрешает QuickSell выкладывать целые упаковки лекарств. При отключении препараты внутри упаковок остаются защищёнными. Для применения перезапустите игру."
 medicine_dream_dust,"Пыль сновидений"
 medicine_nightmare_dust,"Пыль кошмаров"
 medicine_unlicensed_phagimycin_pill,"Несертифицированный фагимицин"

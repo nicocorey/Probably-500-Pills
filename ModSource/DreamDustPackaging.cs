@@ -12,14 +12,31 @@ namespace DreamDustPackaging
         internal const string Id = "pps-dream-dust-packaging";
         internal const string PatentMedicineId = "MedicineCraftingbyKuon";
         private static ConfigEntry<bool> discardEmptyPackages;
+        private static ConfigEntry<string> randomPackageStockRate;
         private readonly PhagimycinCertification phagimycinCertification = new PhagimycinCertification();
         private readonly QuickSellCaseProtection quickSellCaseProtection = new QuickSellCaseProtection();
+        private readonly BetterCashierCompatibility betterCashierCompatibility = new BetterCashierCompatibility();
         internal static bool PatentCompatibilityEnabled { get; private set; }
         internal static bool QuickSellWholeCaseStockingEnabled { get; private set; }
 
         internal static bool DiscardEmptyPackages
         {
             get { return discardEmptyPackages != null && discardEmptyPackages.Value; }
+        }
+
+        internal static double RandomPackageStockMultiplier
+        {
+            get
+            {
+                string mode = randomPackageStockRate == null ? "standard" : randomPackageStockRate.Value;
+                if (mode == "off")
+                    return 0.0;
+                if (mode == "low")
+                    return 0.5;
+                if (mode == "high")
+                    return 2.0;
+                return 1.0;
+            }
         }
 
         public void Init(ModManifest manifest)
@@ -34,6 +51,10 @@ namespace DreamDustPackaging
             QuickSellWholeCaseStockingEnabled = config.Define("quicksell_whole_case_stocking", true, "",
                 () => Text("config_quicksell_whole_case_stocking"),
                 () => Text("config_quicksell_whole_case_stocking_tooltip"), requiresRestart: true).Value;
+            randomPackageStockRate = config.Define("random_package_stock_rate", "standard", "",
+                () => Text("config_random_package_stock_rate"),
+                new[] { "off", "low", "standard", "high" },
+                () => Text("config_random_package_stock_rate_tooltip"), requiresRestart: false);
             ModHook.OnModItemDirectoryInit += Package.Register;
             UnityEngine.Debug.Log("[DreamDustPackaging] Ready: 20 pack sizes for seven medicines.");
         }
@@ -42,10 +63,12 @@ namespace DreamDustPackaging
         {
             phagimycinCertification.Enable();
             quickSellCaseProtection.Enable();
+            betterCashierCompatibility.Enable();
         }
 
         public void OnDisable()
         {
+            betterCashierCompatibility.Disable();
             quickSellCaseProtection.Disable();
             phagimycinCertification.Disable();
         }
@@ -326,6 +349,22 @@ namespace DreamDustPackaging
         {
             foreach (Medicine medicine in Medicines)
                 if (medicine.ItemId == id)
+                    return medicine;
+            return null;
+        }
+
+        internal static Medicine FindRandomStockMedicine(string id)
+        {
+            Medicine original = FindMedicine(id);
+            if (original != null)
+                return original;
+            if (!PackagingMod.PatentCompatibilityEnabled
+                || !ModHelper.IsModRunning(PackagingMod.PatentMedicineId))
+                return null;
+            if (id == LicensedPills.ItemId)
+                return LicensedPills;
+            foreach (Medicine medicine in PatentMedicines)
+                if (medicine.ItemId == id && id != UnlicensedPhagimycin && id != "PE_immunivax")
                     return medicine;
             return null;
         }
@@ -897,14 +936,9 @@ namespace DreamDustPackaging
             List<ValueTuple<string, List<ItemFeature>>> __3)
         {
             PackageSize box = Package.FindBox(__0.identifier);
-            if (box == null || __0.IsTag("IGNORE_CHILD_VALUE")
-                || (__1 == ItemFeature.ValueStage.Final
-                    && (!box.Medicine.PatentMedicine || !PackagingMod.PatentCompatibilityEnabled)))
+            if (box == null)
                 return;
 
-            string category = __1 == ItemFeature.ValueStage.Innate
-                ? "CATEGORY_CHEMICAL_PURITY"
-                : __1 == ItemFeature.ValueStage.Market ? "contrabandMarkUp" : "PE_PHARMA_BRAND_AUTHENTICITY";
             List<ItemFeature> features = __3.Count > 0 && __3[__3.Count - 1].Item1 == __2
                 ? __3[__3.Count - 1].Item2 : null;
             var shown = new HashSet<string>();
@@ -913,6 +947,29 @@ namespace DreamDustPackaging
                 foreach (ItemFeature feature in features)
                     shown.Add(DisplayText(feature));
             }
+
+            if (__1 == ItemFeature.ValueStage.Final && __0.IsTag(Package.FactorySealTag))
+            {
+                ItemFeature sealFeature = CreateSealDisplayFeature();
+                if (shown.Add(DisplayText(sealFeature)))
+                {
+                    if (features == null)
+                    {
+                        features = new List<ItemFeature>();
+                        __3.Add(new ValueTuple<string, List<ItemFeature>>(__2, features));
+                    }
+                    features.Add(sealFeature);
+                }
+            }
+
+            if (__0.IsTag("IGNORE_CHILD_VALUE")
+                || (__1 == ItemFeature.ValueStage.Final
+                    && (!box.Medicine.PatentMedicine || !PackagingMod.PatentCompatibilityEnabled)))
+                return;
+
+            string category = __1 == ItemFeature.ValueStage.Innate
+                ? "CATEGORY_CHEMICAL_PURITY"
+                : __1 == ItemFeature.ValueStage.Market ? "contrabandMarkUp" : "PE_PHARMA_BRAND_AUTHENTICITY";
 
             foreach (GameItem item in __0.FindAllChildItems())
             {
@@ -935,6 +992,20 @@ namespace DreamDustPackaging
                     features.Add(feature);
                 }
             }
+        }
+
+        private static ItemFeature CreateSealDisplayFeature()
+        {
+            string label = PackagingMod.Text("quote_sealed_bonus");
+            var feature = new ItemFeature("PPS_FACTORY_SEAL");
+            feature.identifier = "pps_factory_seal_bonus";
+            feature.SetValueStage(ItemFeature.ValueStage.Final);
+            feature.SetPublicDisplay(label);
+            feature.SetActualDisplay(label);
+            feature.SetValueModifier(5);
+            feature.SetPreExposedValueMod(5, false);
+            feature.isExposable = false;
+            return feature;
         }
 
         private static string DisplayText(ItemFeature feature)

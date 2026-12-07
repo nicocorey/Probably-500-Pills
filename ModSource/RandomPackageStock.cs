@@ -11,6 +11,8 @@ namespace DreamDustPackaging
         internal static readonly Random SeedSource = new Random();
         private static readonly int[] ThreeSizes = { 60, 90, 100 };
         private static readonly int[] TwoSizes = { 80, 100 };
+        private static readonly int[] RandomBlueBloodSizes = { 2, 4 };
+        private static readonly int[] RandomNaloxgoneSizes = { 5, 10 };
         internal readonly List<Entry> Entries = new List<Entry>();
 
         internal sealed class Entry
@@ -22,26 +24,31 @@ namespace DreamDustPackaging
             internal Func<GameItem, bool> PlaceBox;
         }
 
-        internal void Place(Random random, bool evidence, bool seller, bool full)
+        internal void Place(Random random, bool evidence, bool seller, bool full, string source)
         {
+            double multiplier = PackagingMod.RandomPackageStockMultiplier;
             Entry selected = null;
             Medicine selectedMedicine = null;
             int candidates = 0;
-            foreach (Entry entry in Entries)
+
+            if (multiplier > 0)
             {
-                Medicine medicine = entry.Id == null ? null : Package.FindMedicine(entry.Id);
-                if (medicine == null || entry.PlaceBox == null)
-                    continue;
-
-                if (evidence && entry.Id == Package.DustId && random.NextDouble() < 0.003)
-                    medicine = Package.FindMedicine("nightmare_dust");
-                else if (random.NextDouble() >= ReplacementChance(medicine, seller, full))
-                    continue;
-
-                if (random.Next(++candidates) == 0)
+                foreach (Entry entry in Entries)
                 {
-                    selected = entry;
-                    selectedMedicine = medicine;
+                    Medicine medicine = entry.Id == null ? null : Package.FindRandomStockMedicine(entry.Id);
+                    if (medicine == null || entry.PlaceBox == null)
+                        continue;
+
+                    if (evidence && entry.Id == Package.DustId && random.NextDouble() < 0.003 * multiplier)
+                        medicine = Package.FindMedicine("nightmare_dust");
+                    else if (random.NextDouble() >= ReplacementChance(medicine, seller, full))
+                        continue;
+
+                    if (random.Next(++candidates) == 0)
+                    {
+                        selected = entry;
+                        selectedMedicine = medicine;
+                    }
                 }
             }
 
@@ -49,10 +56,23 @@ namespace DreamDustPackaging
             if (selected != null)
             {
                 GameItem box = null;
+                int capacity = 0;
+                int amount = 0;
                 try
                 {
-                    box = CreateCase(random, selectedMedicine, full);
+                    box = CreateCase(random, selectedMedicine, full, out capacity, out amount);
                     placed = box != null && selected.PlaceBox(box);
+                    if (placed)
+                    {
+                        UnityEngine.Debug.Log("[DreamDustPackaging] Random stock placed: " + source + " -> "
+                            + box.identifier + " (" + amount + "/" + capacity
+                            + (amount == capacity ? ", sealed" : ", opened") + ").");
+                    }
+                    else if (box != null)
+                    {
+                        UnityEngine.Debug.Log("[DreamDustPackaging] Random stock fallback (no space): "
+                            + source + " -> " + selectedMedicine.ItemId + " (" + capacity + ").");
+                    }
                 }
                 catch (Exception e)
                 {
@@ -71,42 +91,59 @@ namespace DreamDustPackaging
             }
         }
 
-        // Per original eligible unit. Divide the extra-unit budget by the weighted
-        // extra units in a case. Full merchant cases use the higher full-case mean.
         internal static double ReplacementChance(Medicine medicine, bool seller, bool full)
         {
-            double budget;
+            double multiplier = PackagingMod.RandomPackageStockMultiplier;
+            if (medicine == null || multiplier <= 0)
+                return 0;
+
+            bool highValue;
             switch (medicine.ItemId)
             {
+                case Package.DustId:
                 case "caffeine_pill":
-                case "birth_control_pill": budget = 0.11; break;
-                case "fanta_pill": budget = 0.02; break;
-                case Package.DustId: budget = 0.09; break;
-                case "zyanide_pill": budget = 0.09; break;
-                case "pink_alt_injector": budget = 0.0075; break;
-                default: return 0;
+                case "birth_control_pill":
+                case "zyanide_pill":
+                case "salve":
+                case Package.LicensedPhagimycin:
+                    highValue = false;
+                    break;
+                case "fanta_pill":
+                case "pink_alt_injector":
+                case "pink_injector":
+                case "black_injector":
+                case "blue_blood_bag":
+                case "pure_white_injector":
+                    highValue = true;
+                    break;
+                default:
+                    return 0;
             }
-            // Repeatable offers have their own budget per successful vanilla stock roll.
-            if (seller)
-                budget *= 0.5;
-            int[] distribution = medicine.Sizes.Length == 2 ? TwoSizes : ThreeSizes;
-            double meanExtra = 0;
-            int previous = 0;
-            for (int i = 0; i < distribution.Length; i++)
-            {
-                meanExtra += (distribution[i] - previous) * (medicine.Sizes[i] - 1);
-                previous = distribution[i];
-            }
-            return budget * (full ? 100 : 200) / meanExtra;
+
+            double baseChance = !seller
+                ? (highValue ? 0.04 : 0.08)
+                : (full ? (highValue ? 0.05 : 0.10) : (highValue ? 0.03 : 0.06));
+            return Math.Min(1.0, baseChance * multiplier);
         }
 
-        private static GameItem CreateCase(Random random, Medicine medicine, bool full)
+        private static int[] AllowedSizes(Medicine medicine)
         {
-            int[] distribution = medicine.Sizes.Length == 2 ? TwoSizes : ThreeSizes;
+            if (medicine.ItemId == "blue_blood_bag")
+                return RandomBlueBloodSizes;
+            if (medicine.ItemId == "pure_white_injector")
+                return RandomNaloxgoneSizes;
+            return medicine.Sizes;
+        }
+
+        private static GameItem CreateCase(Random random, Medicine medicine, bool full,
+            out int capacity, out int amount)
+        {
+            int[] sizes = AllowedSizes(medicine);
+            int[] distribution = sizes.Length == 2 ? TwoSizes : ThreeSizes;
             int draw = random.Next(100);
             int tier = Array.FindIndex(distribution, limit => draw < limit);
-            int capacity = medicine.Sizes[tier];
-            int amount = full ? capacity : random.Next(1, capacity + 1);
+            capacity = sizes[tier];
+            amount = full ? capacity : random.Next(1, capacity + 1);
             string id = Package.ProductionBoxId(medicine, capacity, false);
             if (!DirectoryMaster.Has<GameItem>(id) || !DirectoryMaster.Has<GameItem>(medicine.ItemId))
                 return null;
@@ -165,6 +202,7 @@ namespace DreamDustPackaging
             yield return AccessTools.Method(typeof(PreBuiltItemHelper), "FillMedical");
             yield return AccessTools.Method(typeof(PreBuiltItemHelper), "FillEvidence");
             yield return AccessTools.Method(typeof(PreBuiltItemHelper), "FillService");
+            yield return AccessTools.Method(typeof(PreBuiltItemHelper), "FillSecurity");
         }
 
         private static void Prefix(GameItem __0, out RandomPackageStock __state)
@@ -199,7 +237,7 @@ namespace DreamDustPackaging
                 __0.ModifyTag(SeedTag, tag => tag.Enable().SetInt(seed), false);
             }
             __state.Place(new Random(__0.GetTagReadonly(SeedTag).GetInt()),
-                __originalMethod.Name == "FillEvidence", false, false);
+                __originalMethod.Name == "FillEvidence", false, false, "crate:" + __originalMethod.Name);
             return null;
         }
 
@@ -232,6 +270,7 @@ namespace DreamDustPackaging
         {
             yield return AccessTools.Method(typeof(StoreClientList), "AddScavGeneralStock");
             yield return AccessTools.Method(typeof(StoreClientListSupplier), "AddScavMedStock");
+            yield return AccessTools.Method(typeof(StoreClientListSupplier), "AddThiefMedStock");
             yield return AccessTools.Method("StoreClientList+<>c:<CreatePettyThief>b__57_0");
             yield return AccessTools.Method("StoreClientListSurplus+<>c:<CreateMedicalSurplusClient>b__1_0");
             yield return AccessTools.Method("StoreClientListSurplus+<>c:<CreateMedicalSurplusClient>b__1_1");
@@ -239,6 +278,12 @@ namespace DreamDustPackaging
             yield return AccessTools.Method("StoreClientListSurplus+<>c:<CreateSubstanceSurplusClient>b__2_1");
             yield return AccessTools.Method("StoreClientList+<>c__DisplayClass45_0:<CreateLowerLevelChemist>b__0");
             yield return AccessTools.Method("StoreClientList+<>c:<CreateRareLowerLevelChemist>b__75_0");
+            yield return AccessTools.Method("StoreClientList+<>c:<CreateShadyPharmacist>b__42_0");
+            yield return AccessTools.Method("StoreClientList+<>c:<CreateSecSurplusMerchant>b__76_0");
+            yield return AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierChem>b__4_0");
+            yield return AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierChemFree>b__5_0");
+            yield return AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierPharma>b__6_0");
+            yield return AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierPharmaFree>b__7_0");
         }
 
         private static void Prefix(MethodBase __originalMethod, out RandomPackageStock __state)
@@ -264,8 +309,9 @@ namespace DreamDustPackaging
                 return __exception;
             }
             string name = __originalMethod.Name;
-            bool full = name.Contains("SurplusClient") || name.Contains("Chemist");
-            __state.Place(RandomPackageStock.SeedSource, false, true, full);
+            bool full = name.Contains("Surplus") || name.Contains("Chemist")
+                || name.Contains("Courrier") || name.Contains("Pharmacist");
+            __state.Place(RandomPackageStock.SeedSource, false, true, full, "seller:" + name);
             return null;
         }
 
@@ -280,7 +326,7 @@ namespace DreamDustPackaging
                 RandomPackageStock pending = stock;
                 stock = null;
                 scavFallbackPending = false;
-                pending.Place(RandomPackageStock.SeedSource, false, true, false);
+                pending.Place(RandomPackageStock.SeedSource, false, true, false, "seller:AddScavGeneralStock");
             }
         }
 

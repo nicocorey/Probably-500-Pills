@@ -13,6 +13,7 @@ namespace DreamDustPackaging
         internal const string PatentMedicineId = "MedicineCraftingbyKuon";
         private static ConfigEntry<bool> discardEmptyPackages;
         private static ConfigEntry<string> randomPackageStockRate;
+        private static ModLog log;
         private readonly PhagimycinCertification phagimycinCertification = new PhagimycinCertification();
         private readonly QuickSellCaseProtection quickSellCaseProtection = new QuickSellCaseProtection();
         private readonly BetterCashierCompatibility betterCashierCompatibility = new BetterCashierCompatibility();
@@ -41,7 +42,9 @@ namespace DreamDustPackaging
 
         public void Init(ModManifest manifest)
         {
-            ModConfig config = ModHelper.GetConfig(Id);
+            log = manifest == null ? null : new ModLog(manifest);
+            string modId = manifest == null ? Id : manifest.ID;
+            ModConfig config = ModHelper.GetConfig(modId);
             discardEmptyPackages = config.Define("discard_empty_packages", false, "",
                 () => Text("config_discard_empty_packages"),
                 () => Text("config_discard_empty_packages_tooltip"), false);
@@ -55,12 +58,12 @@ namespace DreamDustPackaging
                 () => Text("config_random_package_stock_rate"),
                 new[] { "off", "low", "standard", "high" },
                 () => Text("config_random_package_stock_rate_tooltip"), requiresRestart: false);
-            ModHook.OnModItemDirectoryInit += Package.Register;
-            UnityEngine.Debug.Log("[DreamDustPackaging] Ready: 20 pack sizes for seven medicines.");
+            LogInfo("Ready: batch medicine cases registered (vanilla and optional patent medicines).");
         }
 
         public void OnEnable()
         {
+            ModHook.OnModItemDirectoryInit += Package.Register;
             phagimycinCertification.Enable();
             quickSellCaseProtection.Enable();
             betterCashierCompatibility.Enable();
@@ -68,9 +71,34 @@ namespace DreamDustPackaging
 
         public void OnDisable()
         {
+            ModHook.OnModItemDirectoryInit -= Package.Register;
             betterCashierCompatibility.Disable();
             quickSellCaseProtection.Disable();
             phagimycinCertification.Disable();
+        }
+
+        internal static void LogInfo(string message)
+        {
+            if (log != null)
+                log.Log(message);
+            else
+                UnityEngine.Debug.Log("[DreamDustPackaging] " + message);
+        }
+
+        internal static void LogWarning(string message)
+        {
+            if (log != null)
+                log.Warning(message);
+            else
+                UnityEngine.Debug.LogWarning("[DreamDustPackaging] " + message);
+        }
+
+        internal static void LogError(string message)
+        {
+            if (log != null)
+                log.Error(message);
+            else
+                UnityEngine.Debug.LogError("[DreamDustPackaging] " + message);
         }
 
         internal static string Text(string key, params object[] args)
@@ -114,8 +142,8 @@ namespace DreamDustPackaging
             GameItem box = GraphUtils.FindParentType<GameItem>(__state, null, null);
             if (box == null || box.contentWindow == null || box.contentWindow.childElement != __state)
                 return;
-            if (box.IsTag(Package.RepackedTag))
-                Package.SetRepacked(box, false);
+            // A successful external transfer also covers split stacks and merges.
+            Package.BreakSeal(box);
             if (PackagingMod.DiscardEmptyPackages && __state.childItems.Count == 0)
                 ModHelper.StartCoroutine(PackagingMod.Id, DiscardAfterTransfer(box, __state));
         }
@@ -128,6 +156,27 @@ namespace DreamDustPackaging
                 && box.contentWindow.childElement == source && box.parentInventory != null
                 && source.childItems.Count == 0 && GeneralHelper.IsItemOwned(box))
                 box.Destroy();
+        }
+    }
+
+    // The scrollable inventory's fast stack can bypass TryAcceptOnce.
+    [HarmonyPatch(typeof(SlotMarker), "StackItemUnchecked")]
+    internal static class PackageStackTransfer
+    {
+        private static void Prefix(GameItem __0, GameItem __1, int __2, out PackagingInventory __state)
+        {
+            __state = __0.parentInventory as PackagingInventory;
+            if (__state != null && (__1.parentInventory == __state || __2 == 0 || __0.unitCount <= 0))
+                __state = null;
+        }
+
+        private static void Postfix(PackagingInventory __state)
+        {
+            if (__state == null)
+                return;
+            GameItem box = GraphUtils.FindParentType<GameItem>(__state, null, null);
+            if (Package.CaseInventory(box) == __state)
+                Package.BreakSeal(box);
         }
     }
 
@@ -387,6 +436,27 @@ namespace DreamDustPackaging
             return id != null && Boxes.TryGetValue(id, out box) ? box : null;
         }
 
+        internal static PackagingInventory CaseInventory(GameItem item)
+        {
+            if (item == null || item.contentWindow == null || FindBox(item.identifier) == null)
+                return null;
+            return item.contentWindow.childElement as PackagingInventory;
+        }
+
+        // Only callers deciding on a whole case should inherit its contents' risk.
+        // Giving the shell a criminal tag would count it again during inspection.
+        internal static bool IsContrabandWithContents(GameItem item)
+        {
+            if (ContrabandHelper.IsContraband(item))
+                return true;
+            PackagingInventory inventory = CaseInventory(item);
+            if (inventory != null)
+                foreach (GameItem unit in inventory.childItems)
+                    if (unit.unitCount > 0 && ContrabandHelper.IsContraband(unit))
+                        return true;
+            return false;
+        }
+
         internal static GameInventory DreamDustBoxContents(GameItem item)
         {
             PackageSize box = item == null ? null : FindBox(item.identifier);
@@ -486,35 +556,12 @@ namespace DreamDustPackaging
                     refresh();
                 });
 
-            bool checkingRemoval = false;
-            Action refreshAfterRemoval = delegate
-            {
-                refresh();
-                if (!IsLiveBox(box, window) || checkingRemoval || !HasClosedAppearance(box) || Count(inventory) >= capacity)
-                    return;
-
-                // The game temporarily expels items when moving or sorting them within the same box.
-                Action confirmRemoval = delegate
-                {
-                    checkingRemoval = false;
-                    if (IsLiveBox(box, window) && Count(inventory) < capacity)
-                    {
-                        SetFactorySeal(box, false);
-                        SetRepacked(box, false);
-                    }
-                    if (repackButton != null)
-                        refresh();
-                };
-                checkingRemoval = true;
-                if (ModHelper.StartCoroutine(PackagingMod.Id, AfterInventoryChange(confirmRemoval)) == null)
-                    confirmRemoval();
-            };
-            inventory.onSlotAddItemEndFunc += delegate { refresh(); };
-            inventory.onSlotRemoveItemEndFunc += delegate { refreshAfterRemoval(); };
-            inventory.onSlotChangeAmountItemFunc += delegate { refreshAfterRemoval(); };
+            WatchTransfers(box, inventory, capacity, refresh);
             box.onLoaded += delegate
             {
                 localizeBox();
+                if (Count(inventory) < capacity)
+                    BreakSeal(box);
                 refresh();
                 RefreshPackageSprite(box);
             };
@@ -525,6 +572,66 @@ namespace DreamDustPackaging
             };
             refresh();
             return box;
+        }
+
+        private static void WatchTransfers(GameItem box, PackagingInventory inventory, int capacity, Action refresh)
+        {
+            PixelWindow window = box.contentWindow;
+            bool checkingRemoval = false;
+            HashSet<GameItem> detached = null;
+            Action<GameItem, GameInventory, SlotMarker> observeDestination = (item, destination, slot) =>
+            {
+                // Direct Expel/UncheckedAccept moves may bypass SlotMarker entirely.
+                if (destination != inventory && IsLiveBox(box, window))
+                    BreakSeal(box);
+            };
+            Action refreshAfterRemoval = delegate
+            {
+                refresh();
+                if (!IsLiveBox(box, window) || checkingRemoval || !HasClosedAppearance(box) || Count(inventory) >= capacity)
+                    return;
+
+                // The game temporarily expels items when moving or sorting them within the same box.
+                Action confirmRemoval = delegate
+                {
+                    checkingRemoval = false;
+                    bool replaced = false;
+                    if (detached != null)
+                    {
+                        foreach (GameItem item in detached)
+                        {
+                            item.onSlotAddItemFunc -= observeDestination;
+                            if (item.unitCount > 0 && item.parentInventory != inventory)
+                                replaced = true;
+                        }
+                        detached = null;
+                    }
+                    if (IsLiveBox(box, window) && (replaced || Count(inventory) < capacity))
+                        BreakSeal(box);
+                    refresh();
+                };
+                checkingRemoval = true;
+                ConfirmNextFrame(confirmRemoval);
+            };
+            inventory.onSlotAddItemEndFunc += delegate { refresh(); };
+            inventory.onSlotRemoveItemEndFunc += (item, source, slot) =>
+            {
+                if (IsLiveBox(box, window) && HasClosedAppearance(box) && Count(inventory) < capacity)
+                {
+                    if (detached == null)
+                        detached = new HashSet<GameItem>();
+                    if (detached.Add(item))
+                        item.onSlotAddItemFunc += observeDestination;
+                }
+                refreshAfterRemoval();
+            };
+            inventory.onSlotChangeAmountItemFunc += delegate { refreshAfterRemoval(); };
+        }
+
+        private static void ConfirmNextFrame(Action confirm)
+        {
+            if (ModHelper.StartCoroutine(PackagingMod.Id, AfterInventoryChange(confirm)) == null)
+                confirm();
         }
 
         private static void LocalizeBox(GameItem box, PackageSize spec)
@@ -589,6 +696,14 @@ namespace DreamDustPackaging
                 else if (box.IsGameItemType(type) || box.IsTag(type))
                     box.RemoveGameItemType(type);
             }
+        }
+
+        internal static void BreakSeal(GameItem box)
+        {
+            if (box.IsTag(FactorySealTag))
+                SetFactorySeal(box, false);
+            if (box.IsTag(RepackedTag))
+                SetRepacked(box, false);
         }
 
         internal static void SetFactorySeal(GameItem box, bool sealedCase)
@@ -1275,7 +1390,7 @@ namespace DreamDustPackaging
             }
             catch (Exception e)
             {
-                UnityEngine.Debug.LogError("[DreamDustPackaging] Could not attach packaging controls: " + e);
+                PackagingMod.LogError("Could not attach packaging controls: " + e);
             }
         }
     }
@@ -1390,7 +1505,7 @@ namespace DreamDustPackaging
             catch (Exception e)
             {
                 status.SetText(PackagingMod.Text("status_failed"));
-                UnityEngine.Debug.LogError("[DreamDustPackaging] Batch production failed: " + e);
+                PackagingMod.LogError("Batch production failed: " + e);
             }
             finally
             {

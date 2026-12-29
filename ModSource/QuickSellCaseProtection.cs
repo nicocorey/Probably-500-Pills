@@ -37,7 +37,7 @@ namespace DreamDustPackaging
                 return;
             if (quickSell.Manifest.ModVersion != "1.4.17")
             {
-                UnityEngine.Debug.LogWarning("[DreamDustPackaging] QuickSell compatibility has not been verified for "
+                PackagingMod.LogWarning("QuickSell compatibility has not been verified for "
                     + quickSell.Manifest.ModVersion + ".");
                 return;
             }
@@ -53,13 +53,13 @@ namespace DreamDustPackaging
             }
             catch (Exception error)
             {
-                UnityEngine.Debug.LogError("[DreamDustPackaging] QuickSell case protection unavailable: " + error);
+                PackagingMod.LogError("QuickSell case protection unavailable: " + error);
                 return;
             }
 
             if (!PackagingMod.QuickSellWholeCaseStockingEnabled)
             {
-                UnityEngine.Debug.Log("[DreamDustPackaging] QuickSell case protection ready. Whole-case stocking is disabled.");
+                PackagingMod.LogInfo("QuickSell case protection ready. Whole-case stocking is disabled.");
                 return;
             }
 
@@ -67,6 +67,8 @@ namespace DreamDustPackaging
             {
                 PatchStocking(QuickSell, "IsPackagingContainer", postfix: "RecognizeCase");
                 PatchStocking(QuickSell, "GetStagedQuote", postfix: "AddSealToStagedQuote");
+                PatchStocking(QuickSell, "HintMask", transpiler: "RewriteHintRisk");
+                PatchStocking(QuickSell, "RejectReason", transpiler: "RewriteRejectionRisk");
                 PatchStocking(QuickSell + "+<RestockPass>d__192", "MoveNext", transpiler: "RewriteRestockPass");
                 PatchStocking(QuickSell + "+<>c__DisplayClass192_0", "<RestockPass>g__CheckMove|6", transpiler: "RewriteMoveCheck");
 
@@ -75,12 +77,12 @@ namespace DreamDustPackaging
                     PatchStocking(QuickSell + "+<>c", price, transpiler: "RewriteSinglePrice");
                 PatchStocking(QuickSell + "+<>c__DisplayClass68_0", "<ConfirmProtectedBatch>b__0", transpiler: "RewriteSinglePrice");
                 PatchStocking(QuickSell + "+<>c__DisplayClass68_1", "<ConfirmProtectedBatch>b__8", transpiler: "RewriteSinglePrice");
-                UnityEngine.Debug.Log("[DreamDustPackaging] QuickSell whole-case stocking and case protection ready.");
+                PackagingMod.LogInfo("QuickSell whole-case stocking and case protection ready.");
             }
             catch (Exception error)
             {
                 RemoveStockingPatches();
-                UnityEngine.Debug.LogError("[DreamDustPackaging] QuickSell whole-case stocking unavailable. Case protection is active. " + error);
+                PackagingMod.LogError("QuickSell whole-case stocking unavailable. Case protection is active. " + error);
             }
         }
 
@@ -100,7 +102,7 @@ namespace DreamDustPackaging
             stockingPatches.Clear();
         }
 
-        private static bool BeforeAllowed(GameItem __0, ref bool __result)
+        private static bool BeforeAllowed(GameItem __0, StoreClient __1, ref bool __result)
         {
             if (__0 == null)
                 return true;
@@ -124,6 +126,11 @@ namespace DreamDustPackaging
                 && IsCase(__0) && __0.unitCount == 1 && !LockHelper.IsCurrentlyLocked(__0))
             {
                 var contents = (PackagingInventory)__0.contentWindow.childElement;
+                if (__1 != null && (__1.isSecurity || __1.IsFaction("FACTION_SECURITY")) && IsStolenWithContents(__0))
+                {
+                    __result = false;
+                    return false;
+                }
                 if (contents.childItems.Count > 0 && Package.Count(contents) <= spec.Capacity
                     && contents.childItems.All(item => item.unitCount > 0 && spec.Medicine.MatchesItem(item.identifier)))
                     return true;
@@ -134,8 +141,31 @@ namespace DreamDustPackaging
 
         private static bool IsCase(GameItem item)
         {
-            return item != null && item.contentWindow != null && item.contentWindow.childElement is PackagingInventory
-                && Package.FindBox(item.identifier) != null;
+            return Package.CaseInventory(item) != null;
+        }
+
+        private static bool IsStolenWithContents(GameItem item)
+        {
+            if (StolenHelper.IsStolenItem(item))
+                return true;
+            PackagingInventory contents = Package.CaseInventory(item);
+            if (contents != null)
+                foreach (GameItem unit in contents.childItems)
+                    if (unit.unitCount > 0 && StolenHelper.IsStolenItem(unit))
+                        return true;
+            return false;
+        }
+
+        private static int HighestFoundChance(GameItem item)
+        {
+            PackagingInventory contents = Package.CaseInventory(item);
+            if (contents == null)
+                return StolenHelper.GetFoundChance(item);
+            int heat = StolenHelper.IsStolenItem(item) ? StolenHelper.GetFoundChance(item) : 0;
+            foreach (GameItem unit in contents.childItems)
+                if (unit.unitCount > 0 && StolenHelper.IsStolenItem(unit))
+                    heat = Math.Max(heat, StolenHelper.GetFoundChance(unit));
+            return heat;
         }
 
         private static void RecognizeCase(GameItem __0, ref bool __result)
@@ -164,6 +194,7 @@ namespace DreamDustPackaging
         private static IEnumerable<CodeInstruction> RewriteRestockPass(IEnumerable<CodeInstruction> source)
         {
             var instructions = new List<CodeInstruction>(source);
+            RewriteRisk(instructions, 2, 2, 1);
             RewriteContainerCheck(instructions);
             MethodInfo price = AccessTools.DeclaredMethod(typeof(GameItem), "GetNegociatedValue");
             int firstPrice = instructions.FindIndex(instruction => instruction.Calls(price));
@@ -180,10 +211,53 @@ namespace DreamDustPackaging
         private static IEnumerable<CodeInstruction> RewriteMoveCheck(IEnumerable<CodeInstruction> source)
         {
             var instructions = new List<CodeInstruction>(source);
+            RewriteRisk(instructions, 2, 1, 1);
             RewriteContainerCheck(instructions);
             int allowance = FindAllowance(instructions, 0, instructions.Count);
             InsertAllowanceCheck(instructions, allowance, new CodeInstruction(OpCodes.Ldarg_1));
             return instructions;
+        }
+
+        private static IEnumerable<CodeInstruction> RewriteHintRisk(IEnumerable<CodeInstruction> source)
+        {
+            var instructions = new List<CodeInstruction>(source);
+            RewriteRisk(instructions, 1, 1, 0);
+            return instructions;
+        }
+
+        private static IEnumerable<CodeInstruction> RewriteRejectionRisk(IEnumerable<CodeInstruction> source)
+        {
+            var instructions = new List<CodeInstruction>(source);
+            RewriteRisk(instructions, 1, 0, 0);
+            return instructions;
+        }
+
+        // Preserve QuickSell's own rule settings, risk ranking and final move validation.
+        private static void RewriteRisk(List<CodeInstruction> instructions, int stolen, int contraband, int heat)
+        {
+            MethodInfo isStolen = AccessTools.DeclaredMethod(typeof(StolenHelper), "IsStolenItem");
+            MethodInfo isContraband = AccessTools.DeclaredMethod(typeof(ContrabandHelper), "IsContraband");
+            MethodInfo foundChance = AccessTools.DeclaredMethod(typeof(StolenHelper), "GetFoundChance");
+            foreach (CodeInstruction instruction in instructions)
+            {
+                if (instruction.Calls(isStolen))
+                {
+                    instruction.operand = AccessTools.DeclaredMethod(typeof(QuickSellCaseProtection), "IsStolenWithContents");
+                    stolen--;
+                }
+                else if (instruction.Calls(isContraband))
+                {
+                    instruction.operand = AccessTools.DeclaredMethod(typeof(Package), "IsContrabandWithContents");
+                    contraband--;
+                }
+                else if (instruction.Calls(foundChance))
+                {
+                    instruction.operand = AccessTools.DeclaredMethod(typeof(QuickSellCaseProtection), "HighestFoundChance");
+                    heat--;
+                }
+            }
+            if (stolen != 0 || contraband != 0 || heat != 0)
+                throw new InvalidOperationException("Unexpected QuickSell risk checks.");
         }
 
         private static void RewriteContainerCheck(List<CodeInstruction> instructions)

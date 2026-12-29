@@ -10,8 +10,10 @@ namespace DreamDustPackaging
     {
         private const string BetterCashierId = "better-cashier";
         private const string LegacyVersion = "1.8.4";
-        private const string SupportedVersion = "1.8.5";
+        private const string CachedDisplayVersion = "1.8.5";
+        private const string PricePassVersion = "1.8.9";
         private const string CashierItemListType = "BetterCashier.CashierItemList";
+        private const string CashierPricePassType = "BetterCashier.CashierPricePass";
         private const string BargainPreviewType = "BetterCashier.BargainPreview";
         private const string SellButtonTweakType = "BetterCashier.SellButtonTweak";
         private const string CrimePreviewType = "BetterCashier.CrimePreview";
@@ -39,9 +41,9 @@ namespace DreamDustPackaging
             if (betterCashier == null || !betterCashier.IsEnabled)
                 return;
             string version = betterCashier.Manifest.ModVersion;
-            if (version != LegacyVersion && version != SupportedVersion)
+            if (version != LegacyVersion && version != CachedDisplayVersion && version != PricePassVersion)
             {
-                UnityEngine.Debug.LogWarning("[DreamDustPackaging] Better Cashier compatibility has not been verified for "
+                PackagingMod.LogWarning("Better Cashier compatibility has not been verified for "
                     + version + ".");
                 return;
             }
@@ -50,30 +52,38 @@ namespace DreamDustPackaging
             try
             {
                 Type[] itemSignature = { typeof(GameItem) };
-                // In v1.8.5, the shared price cache and the card grouping use the two-argument overloads.
-                Type[] cardSignature = version == SupportedVersion ? new[] { typeof(GameItem), typeof(bool) } : itemSignature;
-                if (version == LegacyVersion)
+                Type[] cardSignature = version == LegacyVersion ? itemSignature : new[] { typeof(GameItem), typeof(bool) };
+                if (version == PricePassVersion)
                 {
-                    Patch(CashierItemListType, "FindClampDoubleItem", new[] { typeof(StoreClient) }, transpiler: "RewriteSinglePrice");
-                    Patch(SellButtonTweakType, "CanBuyCounter", Type.EmptyTypes, transpiler: "RewriteDoublePrice");
-                    Patch(CrimePreviewType, "EstimateSaleCrime", Type.EmptyTypes, transpiler: "RewriteSinglePrice");
-                    Patch(RepMultiplierLineType, "ComputeItemValues", null, transpiler: "RewriteSinglePrice");
-                    Patch(RepMultiplierLineType, "TradeItems", new[] { typeof(StoreClient), typeof(bool) }, transpiler: "RewriteSinglePrice");
+                    // Regular card prices use the shared cache. Simulated offers must bypass it.
+                    Patch(CashierPricePassType, "ReadPrice", cardSignature, transpiler: "RewriteSinglePrice");
+                }
+                else
+                {
+                    if (version == LegacyVersion)
+                    {
+                        Patch(CashierItemListType, "FindClampDoubleItem", new[] { typeof(StoreClient) }, transpiler: "RewriteSinglePrice");
+                        Patch(SellButtonTweakType, "CanBuyCounter", Type.EmptyTypes, transpiler: "RewriteDoublePrice");
+                        Patch(CrimePreviewType, "EstimateSaleCrime", Type.EmptyTypes, transpiler: "RewriteSinglePrice");
+                        Patch(RepMultiplierLineType, "ComputeItemValues", null, transpiler: "RewriteSinglePrice");
+                        Patch(RepMultiplierLineType, "TradeItems", new[] { typeof(StoreClient), typeof(bool) }, transpiler: "RewriteSinglePrice");
+                    }
+
+                    Patch(CashierItemListType, "DisplayValue", cardSignature, transpiler: "RewriteSinglePrice");
+                    Patch(BargainPreviewType, "ValueOf", itemSignature, transpiler: "RewriteSinglePrice");
                 }
 
-                Patch(CashierItemListType, "DisplayValue", cardSignature, transpiler: "RewriteSinglePrice");
+                Patch(BargainPreviewType, "SimulateValueWithFinalMod",
+                    new[] { typeof(GameItem), typeof(string), typeof(int) }, prefix: "BeforeSimulatedValue");
                 Patch(CashierItemListType, "GroupKey", cardSignature, postfix: "AppendSealToGroupKey");
                 Patch(CashierItemListType, "LoadIcon", itemSignature, prefix: "BeforeLoadIcon");
-                Patch(BargainPreviewType, "ValueOf", itemSignature, transpiler: "RewriteSinglePrice");
-                Patch(BargainPreviewType, "SimulateValueWithFinalMod",
-                    new[] { typeof(GameItem), typeof(string), typeof(int) }, postfix: "AddSealToSimulatedValue");
 
-                UnityEngine.Debug.Log("[DreamDustPackaging] Better Cashier compatibility ready (v" + version + ").");
+                PackagingMod.LogInfo("Better Cashier compatibility ready (v" + version + ").");
             }
             catch (Exception error)
             {
                 RemovePatches();
-                UnityEngine.Debug.LogError("[DreamDustPackaging] Better Cashier compatibility unavailable: " + error);
+                PackagingMod.LogError("Better Cashier compatibility unavailable: " + error);
             }
         }
 
@@ -126,10 +136,33 @@ namespace DreamDustPackaging
             __result += state;
         }
 
-        private static void AddSealToSimulatedValue(GameItem __0, ref long __result)
+        private static bool BeforeSimulatedValue(GameItem __0, string __1, int __2, ref long __result)
         {
-            if (__0 != null)
-                __result = PackageSealTradePrice.AddSealPremium(__0, __result);
+            if (Package.CaseInventory(__0) == null)
+                return true;
+            if (string.IsNullOrEmpty(__1) || __2 == 0 || __0.FindItemFeatureByID(__1) != null)
+            {
+                __result = PackageSealTradePrice.GetTradePrice(__0);
+                return false;
+            }
+
+            // Vanilla passes the box's deal factor down to each dose before rounding.
+            // Quote against a temporary feature list without firing add/remove events.
+            List<ItemFeature> original = __0.itemFeatures;
+            var offer = new ItemFeature(__1);
+            offer.identifier = __1;
+            offer.SetValueStage(ItemFeature.ValueStage.Final);
+            offer.SetPreExposedValueMod(__2, true);
+            try
+            {
+                __0.itemFeatures = new List<ItemFeature>(original) { offer };
+                __result = PackageSealTradePrice.GetTradePrice(__0);
+                return false;
+            }
+            finally
+            {
+                __0.itemFeatures = original;
+            }
         }
 
         private static IEnumerable<CodeInstruction> RewriteSinglePrice(IEnumerable<CodeInstruction> source)

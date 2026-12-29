@@ -32,11 +32,12 @@ namespace DreamDustPackaging
                 return;
             string version = provider.Manifest.ModVersion;
             bool workshopAdapter = version == "2026.12.03.2" || version == "2026.12.03.5"
-                || version == "2026.12.04.10";
+                || version == "2026.12.04.10" || version == "2026.12.17.1" || version == "2026.12.23.1"
+                || version == "2026.12.25.1";
             UsesNativeImmunivax = workshopAdapter || version == "2026.11.30.1";
             if (!UsesNativeImmunivax && version != "2026.11.29.2")
             {
-                UnityEngine.Debug.LogWarning("[DreamDustPackaging] Unsupported Patent Medicine version for whole-case certification: "
+                PackagingMod.LogWarning("Unsupported Patent Medicine version for whole-case certification: "
                     + version);
                 return;
             }
@@ -79,13 +80,13 @@ namespace DreamDustPackaging
                 targets.Add(filter);
                 harmony.Patch(filter, postfix: new HarmonyMethod(typeof(PhagimycinCertificationPatches),
                     workshopAdapter ? "AllowCaseInTray" : "AllowCase"));
-                UnityEngine.Debug.Log("[DreamDustPackaging] Whole-case patent medicine certification ready. Patent Medicine "
+                PackagingMod.LogInfo("Whole-case patent medicine certification ready. Patent Medicine "
                     + version + ".");
             }
             catch (Exception error)
             {
                 RemoveCertificationHooks();
-                UnityEngine.Debug.LogError("[DreamDustPackaging] Whole-case certification unavailable: " + error);
+                PackagingMod.LogError("Whole-case certification unavailable: " + error);
             }
         }
 

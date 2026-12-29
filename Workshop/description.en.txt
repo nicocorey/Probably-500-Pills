@@ -3,7 +3,20 @@
 
 This mod brings a full bulk-packaging system to [i]Probably Stolen[/i], covering all [b]7 base-game medicines[/b] and offering deep compatibility with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Patent Medicine Crafting & Certification[/url] for [b]7 patent medicines[/b]. Every case holds real, individual items—pull out a single dose when you need it, or drop the whole box onto the counter.
 
+[quote][b][Compatibility & Prerequisites Note][/b]
+• [b]Supported versions[/b]　0.46D and the 1.0.0 through 1.0.2 series.
+• [b]No other mods required.[/b] The Mods menu lists Patent Medicine Crafting & Certification, QuickSell and Better Cashier as prerequisites. All three are optional. You can ignore those three warnings when playing with base-game medicines.[/quote]
+
 [hr][/hr]
+
+[h2]🧩 Optional Compatible Mods[/h2]
+All integrations below are strictly optional and activate when you enable a supported version (several can also be toggled in the Mods menu gear settings):
+[list]
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Patent Medicine Crafting & Certification[/url] (including Workshop v2026.12.25.1) — Press seven patent medicines by the case. Certify eligible doses and extract isotopes without unpacking them.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829667143]QuickSell[/url] (v1.4.17) — Restocks whole cases, checks the contents against your stolen goods and contraband rules, and includes the 5% factory-seal premium in the budget.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3833978053]Better Cashier[/url] (v1.8.4 / v1.8.5 / v1.8.9) — Syncs the +5% unopened-case bonus into item cards, totals, and bargain/rep/crime previews, along with opened sprites and seal-state grouping. Bargain previews round each dose before applying the seal bonus.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3835897338]LunSir's Promotion[/url] (v0.6.2+) — Weekly deliveries accept mixed Dream Dust cases and loose vials.
+[/list]
 
 [h2]★ Full Compatibility: Patent Medicine Crafting & Certification[/h2]
 Enable [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Patent Medicine Crafting & Certification[/url] alongside this mod to unlock seamless whole-case integration automatically (works completely standalone for base-game medicines; you can also toggle [b]Patent Medicine Crafting & Certification compatibility[/b] in the Mods menu and restart to apply—existing cases can still be opened and emptied when disabled):
@@ -40,8 +53,8 @@ Enable [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Pa
 [list]
 [*][b]Dedicated Packaging Bay[/b] — Fit 1–3 Chemical Equipment Modules into the Chem Finisher's Packaging Modules panel to unlock larger case sizes. Cases pressed with [b]4 modules[/b] earn the [b]Luxury Item[/b] tag whenever their average purity hits [b]lab grade (99%)[/b].
 [*][b]Factory Seals (+5% Premium)[/b] — Freshly crafted cases come factory-sealed for a [b]+5% sale bonus[/b]. Inspecting or organizing inside the case won't break the seal—only removing an item breaks it and switches the sprite to its opened state.
-[*][b]Free Resealing & Auto-Discard[/b] — Refill any unlocked current case you own with matching medicine and click [b]Reseal[/b] in the title bar to restore its intact look for free (supports mixed purities with average & range displayed on hover; the +5% bonus stays exclusive to factory seals). Want empty boxes gone automatically? Toggle [b]Discard empty medicine cases[/b] in the Mods menu.
-[*][b]Loot, Trade & Deliveries[/b] — Find full or partial cases in Medical Bay and Service Department crates, Security Department evidence lockers, and select vendors (including scavengers and petty thieves). Repeat, substance, contraband, and luxury buyers all inspect actual contents. Weekly Cartel deliveries and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3835897338]LunSir's Promotion[/url] (v0.6.2) accept mixed boxed and loose Dream Dust.
+[*][b]Free Resealing & Auto-Discard[/b] — Refill any of the 40 current case sizes you own with matching medicine and click [b]Reseal[/b] in the title bar to restore its intact look for free (supports mixed purities with average & range displayed on hover; the +5% bonus stays exclusive to factory seals). Want empty boxes gone automatically? Toggle [b]Discard empty medicine cases[/b] in the Mods menu.
+[*][b]Loot, Trade & Deliveries[/b] — Find full or partial cases in Medical Bay, Service Department, and Security crates/evidence lockers, as well as select vendors (scavengers, petty thieves, surplus/chemist/courier vendors; adjustable via the [b]Random bulk case stock[/b] rate setting: off / 0.5× / 1× / 2×). Cases from free deliveries remain yours. Random vendors respect Lower Levels and Black Market restrictions on contraband. Repeat, substance, contraband, and luxury buyers all inspect actual contents. Weekly Cartel deliveries and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3835897338]LunSir's Promotion[/url] (v0.6.2+) accept mixed boxed and loose Dream Dust.
 [/list]
 
 [h2]📋 Installation, Languages & Removal[/h2]

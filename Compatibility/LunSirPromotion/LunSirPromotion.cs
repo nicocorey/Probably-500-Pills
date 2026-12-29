@@ -24,10 +24,11 @@ namespace LunSirPromotion
     {
         public const string ModId = "lunsir-promotion";
         static bool subscribed;
+        static ModLog log;
 
         public void Init(ModManifest manifest)
         {
-            Subscribe();
+            log = manifest == null ? null : new ModLog(manifest);
         }
 
         public void OnEnable() { Subscribe(); }
@@ -44,7 +45,17 @@ namespace LunSirPromotion
             subscribed = true;
         }
 
-        public static void Log(string msg) { Debug.Log("[LunSir] " + msg); }
+        public static void Log(string msg)
+        {
+            if (log != null) log.Log(msg);
+            else Debug.Log("[LunSir] " + msg);
+        }
+
+        public static void LogError(string msg)
+        {
+            if (log != null) log.Error(msg);
+            else Debug.LogError("[LunSir] " + msg);
+        }
     }
 
     // ---------------- 存档数据 ----------------
@@ -130,7 +141,7 @@ namespace LunSirPromotion
                 StoreClient br = PickBroker();
                 if (br != null && !Queued(mgr, VBR)) { mgr.AddClient(br); LunSirMod.Log("day " + Today + " -> " + VBR); }
             }
-            catch (Exception e) { Debug.LogError("[LunSir] OnGenerate failed: " + e); }
+            catch (Exception e) { LunSirMod.LogError("OnGenerate failed: " + e); }
         }
 
         static void DropQueuedInspectors(StoreClientManager mgr)
@@ -241,7 +252,7 @@ namespace LunSirPromotion
         {
             last.SetEndAction(delegate
             {
-                if (extra != null) { try { extra(); } catch (Exception e) { Debug.LogError("[LunSir] end action failed: " + e); } }
+                if (extra != null) { try { extra(); } catch (Exception e) { LunSirMod.LogError("end action failed: " + e); } }
                 try { DialogUIManager.Instance.CurrentClientLeave(1f); } catch { }
             });
             return last;
@@ -347,7 +358,7 @@ namespace LunSirPromotion
                     LocHelper.GetLocalizedClientName("name_lun"), 2);
                 PlayerStore.Instance.AddDirectSellingItemToTableMiddle(note, true);
             }
-            catch (Exception e) { Debug.LogError("[LunSir] note failed: " + e); }
+            catch (Exception e) { LunSirMod.LogError("note failed: " + e); }
             LunSirMod.Log("paid " + amount + " on day " + Today);
         }
 
@@ -375,14 +386,14 @@ namespace LunSirPromotion
                 List<GameItem> l = EmporiumEntry.Instance.GetCountersItems();
                 if (l != null) foreach (GameItem it in l) if (it != null) r.Add(it);
             }
-            catch (Exception e) { Debug.LogError("[LunSir] counter read failed: " + e); }
+            catch (Exception e) { LunSirMod.LogError("counter read failed: " + e); }
             return r;
         }
 
         static void Take(GameItem it)
         {
             try { GeneralHelper.SetItemOwned(it, false); } catch { }
-            try { if (it.parentInventory != null) it.Destroy(); } catch (Exception e) { Debug.LogError("[LunSir] take failed: " + e); }
+            try { if (it.parentInventory != null) it.Destroy(); } catch (Exception e) { LunSirMod.LogError("take failed: " + e); }
         }
 
         static void AddUnique(List<string> list, string line) { if (!list.Contains(line)) list.Add(line); }
@@ -394,7 +405,7 @@ namespace LunSirPromotion
             AddChoice(prompt, give, delegate
             {
                 List<string> reply = new List<string>();
-                try { submit(reply); } catch (Exception e) { Debug.LogError("[LunSir] submit failed: " + e); }
+                try { submit(reply); } catch (Exception e) { LunSirMod.LogError("submit failed: " + e); }
                 if (reply.Count == 0) reply.Add(Tx.T("lunp_nothing"));
                 reply.Add(Tx.T("lunp_more"));
                 Dialogue ask = Chain(give.NextDialogue(), c.displayName, reply.ToArray());
@@ -404,7 +415,7 @@ namespace LunSirPromotion
             AddChoice(prompt, stop, delegate
             {
                 List<string> reply = new List<string>();
-                try { finish(reply); } catch (Exception e) { Debug.LogError("[LunSir] finish failed: " + e); }
+                try { finish(reply); } catch (Exception e) { LunSirMod.LogError("finish failed: " + e); }
                 if (reply.Count == 0) reply.Add(Tx.T("lunr_pro_bye"));
                 LeaveAfter(Chain(stop.NextDialogue(), c.displayName, reply.ToArray()), null);
             }, null);
@@ -762,6 +773,7 @@ namespace LunSirPromotion
                     StoreClient insp;
                     try { insp = StoreClientList.CreateInspectionClient(0, false); }   // 0 = 最严的“治安部盘查员”
                     finally { Patch_CreateInspectionClient.Suppress = false; }
+                    ModHelper.SetClientSource(insp, LunSirMod.ModId);
                     // 开场前两句换成“伦长官特意关照”；第三句（打开货舱门…）挂着开始盘查的动作，保留原样
                     try
                     {
@@ -773,7 +785,7 @@ namespace LunSirPromotion
                     PlayerStore.Instance.storeClientManager.AddNextClient(insp);
                     LunSirMod.Log("reported in success route: -150 security rep, inspection queued");
                 }
-                catch (Exception e) { Debug.LogError("[LunSir] report event failed: " + e); }
+                catch (Exception e) { LunSirMod.LogError("report event failed: " + e); }
                 try { StoreUIManager.Instance.OnArrestDialoguePlayed(); } catch { }
             });
         }
@@ -985,7 +997,7 @@ namespace LunSirPromotion
                         LocHelper.GetLocalizedClientName("name_serpico"), 2);
                     PlayerStore.Instance.AddDirectSellingItemToTableMiddle(ev, true);
                 }
-                catch (Exception e) { Debug.LogError("[LunSir] evidence note failed: " + e); }
+                catch (Exception e) { LunSirMod.LogError("evidence note failed: " + e); }
                 LunSirMod.Log("evidence bought for " + price);
             }, delegate { return PlayerStore.Instance.GetCash() >= price; });
 
@@ -1383,7 +1395,7 @@ namespace LunSirPromotion
                 for (int i = 0; i < l.Count; i++) { int v = l[i]; l[i] = v > 0 ? v - v / 2 - (v % 2) : 0; }
                 LunSirMod.Log("evidence halved");
             }
-            catch (Exception e) { Debug.LogError("[LunSir] halve evidence failed: " + e); }
+            catch (Exception e) { LunSirMod.LogError("halve evidence failed: " + e); }
         }
 
         static readonly string[] SeizedIds = { "skincare_cream", "neuroactive_perfume", "pheromone_perfume", "bottled_water_premium",
@@ -1397,7 +1409,7 @@ namespace LunSirPromotion
             for (int i = 0; i < n; i++)
             {
                 try { p.AddDirectSellingItemToTable(SeizedIds[r.Next(SeizedIds.Length)], false, false, false, 0); }
-                catch (Exception e) { Debug.LogError("[LunSir] seized item failed: " + e); }
+                catch (Exception e) { LunSirMod.LogError("seized item failed: " + e); }
             }
         }
 
@@ -1536,7 +1548,7 @@ namespace LunSirPromotion
                 if (__result.mainDialogue.nextDialogue != null) __result.mainDialogue.nextDialogue.SetText("CLIENT", Tx.T("lunp_care_2"));
                 LunSirMod.Log("inspection: Lun's inspector this time");
             }
-            catch (Exception e) { Debug.LogError("[LunSir] inspector patch failed: " + e); }
+            catch (Exception e) { LunSirMod.LogError("inspector patch failed: " + e); }
         }
 
         public static bool IsStrict()
@@ -1585,7 +1597,7 @@ namespace LunSirPromotion
                 Data.I("r_wanted", Data.I("r_wanted", 0) + 1, true);
                 Story.RAward();
             }
-            catch (Exception e) { Debug.LogError("[LunSir] wanted count failed: " + e); }
+            catch (Exception e) { LunSirMod.LogError("wanted count failed: " + e); }
         }
     }
 
@@ -1638,7 +1650,7 @@ namespace LunSirPromotion
                 if (!inspector) { try { DialogUIManager.Instance.CurrentClientLeave(1f); } catch { } }
                 return false;
             }
-            catch (Exception e) { Debug.LogError("[LunSir] arrest save failed: " + e); return true; }
+            catch (Exception e) { LunSirMod.LogError("arrest save failed: " + e); return true; }
         }
     }
 

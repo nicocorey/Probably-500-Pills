@@ -14,6 +14,13 @@ namespace DreamDustPackaging
         private static readonly int[] RandomBlueBloodSizes = { 2, 4 };
         private static readonly int[] RandomNaloxgoneSizes = { 5, 10 };
         internal readonly List<Entry> Entries = new List<Entry>();
+        internal string FreeDeliveryId;
+
+        internal bool CanReplace(string id, bool owned)
+        {
+            // Owned deliveries are gifts. Do not replace other player-owned items.
+            return id != null && (!owned || id == FreeDeliveryId);
+        }
 
         internal sealed class Entry
         {
@@ -64,13 +71,13 @@ namespace DreamDustPackaging
                     placed = box != null && selected.PlaceBox(box);
                     if (placed)
                     {
-                        UnityEngine.Debug.Log("[DreamDustPackaging] Random stock placed: " + source + " -> "
+                        PackagingMod.LogInfo("Random stock placed: " + source + " -> "
                             + box.identifier + " (" + amount + "/" + capacity
                             + (amount == capacity ? ", sealed" : ", opened") + ").");
                     }
                     else if (box != null)
                     {
-                        UnityEngine.Debug.Log("[DreamDustPackaging] Random stock fallback (no space): "
+                        PackagingMod.LogInfo("Random stock fallback: "
                             + source + " -> " + selectedMedicine.ItemId + " (" + capacity + ").");
                     }
                 }
@@ -78,7 +85,7 @@ namespace DreamDustPackaging
                 {
                     if (box != null && box.unitCount > 0)
                         box.Destroy();
-                    UnityEngine.Debug.LogError("[DreamDustPackaging] Random case could not be placed: " + e);
+                    PackagingMod.LogError("Random case could not be placed: " + e);
                 }
             }
 
@@ -266,24 +273,49 @@ namespace DreamDustPackaging
         [ThreadStatic] private static RandomPackageStock stock;
         [ThreadStatic] private static bool scavFallbackPending;
 
+        private static void AddTarget(List<MethodBase> methods, MethodBase method, string label)
+        {
+            if (method != null)
+                methods.Add(method);
+            else
+                PackagingMod.LogWarning("Random stock seller target not found: " + label);
+        }
+
         private static IEnumerable<MethodBase> TargetMethods()
         {
-            yield return AccessTools.Method(typeof(StoreClientList), "AddScavGeneralStock");
-            yield return AccessTools.Method(typeof(StoreClientListSupplier), "AddScavMedStock");
-            yield return AccessTools.Method(typeof(StoreClientListSupplier), "AddThiefMedStock");
-            yield return AccessTools.Method("StoreClientList+<>c:<CreatePettyThief>b__57_0");
-            yield return AccessTools.Method("StoreClientListSurplus+<>c:<CreateMedicalSurplusClient>b__1_0");
-            yield return AccessTools.Method("StoreClientListSurplus+<>c:<CreateMedicalSurplusClient>b__1_1");
-            yield return AccessTools.Method("StoreClientListSurplus+<>c:<CreateSubstanceSurplusClient>b__2_0");
-            yield return AccessTools.Method("StoreClientListSurplus+<>c:<CreateSubstanceSurplusClient>b__2_1");
-            yield return AccessTools.Method("StoreClientList+<>c__DisplayClass45_0:<CreateLowerLevelChemist>b__0");
-            yield return AccessTools.Method("StoreClientList+<>c:<CreateRareLowerLevelChemist>b__75_0");
-            yield return AccessTools.Method("StoreClientList+<>c:<CreateShadyPharmacist>b__42_0");
-            yield return AccessTools.Method("StoreClientList+<>c:<CreateSecSurplusMerchant>b__76_0");
-            yield return AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierChem>b__4_0");
-            yield return AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierChemFree>b__5_0");
-            yield return AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierPharma>b__6_0");
-            yield return AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierPharmaFree>b__7_0");
+            var methods = new List<MethodBase>();
+            AddTarget(methods, AccessTools.Method(typeof(StoreClientList), "AddScavGeneralStock"), "AddScavGeneralStock");
+            AddTarget(methods, AccessTools.Method(typeof(StoreClientListSupplier), "AddScavMedStock"), "AddScavMedStock");
+            AddTarget(methods, AccessTools.Method(typeof(StoreClientListSupplier), "AddThiefMedStock"), "AddThiefMedStock");
+            AddTarget(methods, AccessTools.Method("StoreClientListSurplus+<>c:<CreateMedicalSurplusClient>b__1_0"), "CreateMedicalSurplusClient.0");
+            AddTarget(methods, AccessTools.Method("StoreClientListSurplus+<>c:<CreateMedicalSurplusClient>b__1_1"), "CreateMedicalSurplusClient.1");
+            AddTarget(methods, AccessTools.Method("StoreClientListSurplus+<>c:<CreateSubstanceSurplusClient>b__2_0"), "CreateSubstanceSurplusClient.0");
+            AddTarget(methods, AccessTools.Method("StoreClientListSurplus+<>c:<CreateSubstanceSurplusClient>b__2_1"), "CreateSubstanceSurplusClient.1");
+            AddTarget(methods, AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierChem>b__4_0"), "CreateCourrierChem");
+            AddTarget(methods, AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierChemFree>b__5_0"), "CreateCourrierChemFree");
+            AddTarget(methods, AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierPharma>b__6_0"), "CreateCourrierPharma");
+            AddTarget(methods, AccessTools.Method("StoreClientListSupplier+<>c:<CreateCourrierPharmaFree>b__7_0"), "CreateCourrierPharmaFree");
+            AddTarget(methods,
+                AccessTools.Method("StoreClientList+<>c:<CreatePettyThief>b__65_0")
+                    ?? AccessTools.Method("StoreClientList+<>c:<CreatePettyThief>b__57_0"),
+                "CreatePettyThief");
+            AddTarget(methods,
+                AccessTools.Method("StoreClientList+<>c__DisplayClass53_0:<CreateLowerLevelChemist>b__0")
+                    ?? AccessTools.Method("StoreClientList+<>c__DisplayClass45_0:<CreateLowerLevelChemist>b__0"),
+                "CreateLowerLevelChemist");
+            AddTarget(methods,
+                AccessTools.Method("StoreClientList+<>c:<CreateRareLowerLevelChemist>b__83_0")
+                    ?? AccessTools.Method("StoreClientList+<>c:<CreateRareLowerLevelChemist>b__75_0"),
+                "CreateRareLowerLevelChemist");
+            AddTarget(methods,
+                AccessTools.Method("StoreClientList+<>c:<CreateShadyPharmacist>b__45_0")
+                    ?? AccessTools.Method("StoreClientList+<>c:<CreateShadyPharmacist>b__42_0"),
+                "CreateShadyPharmacist");
+            AddTarget(methods,
+                AccessTools.Method("StoreClientList+<>c:<CreateSecSurplusMerchant>b__84_0")
+                    ?? AccessTools.Method("StoreClientList+<>c:<CreateSecSurplusMerchant>b__76_0"),
+                "CreateSecSurplusMerchant");
+            return methods;
         }
 
         private static void Prefix(MethodBase __originalMethod, out RandomPackageStock __state)
@@ -293,6 +325,10 @@ namespace DreamDustPackaging
             {
                 __state = stock = new RandomPackageStock();
                 scavFallbackPending = __originalMethod.Name == "AddScavGeneralStock";
+                if (__originalMethod.Name.StartsWith("<CreateCourrierChemFree>", StringComparison.Ordinal))
+                    stock.FreeDeliveryId = Package.DustId;
+                else if (__originalMethod.Name.StartsWith("<CreateCourrierPharmaFree>", StringComparison.Ordinal))
+                    stock.FreeDeliveryId = "pink_injector";
             }
         }
 
@@ -330,17 +366,29 @@ namespace DreamDustPackaging
             }
         }
 
-        private static bool PlaceBox(PlayerStore store, GameItem box, bool stolen, bool ignorePerk, int forcedHeat)
+        private static bool WithheldByReputation(PlayerStore store, GameItem box, bool ignorePerk)
+        {
+            if (ignorePerk || store.currentClientInstance == null || !Package.IsContrabandWithContents(box))
+                return false;
+            StoreClient client = store.currentClientInstance.GetClientBlueprint();
+            if (client == null)
+                return false;
+            // Mirror TryAddDirectSellingItemToTable's offer checks for the contents only.
+            return (client.clientFaction == "FACTION_LOWER_LEVEL" && StoreReputation.IsPerkUnlocked("LLDISTRUSTED"))
+                || (client.clientFaction == "FACTION_BLACK_MARKET" && StoreReputation.IsPerkUnlocked("BM_DISTRUSTED"));
+        }
+
+        private static bool PlaceBox(PlayerStore store, GameItem box, bool owned, bool stolen, bool ignorePerk, int forcedHeat)
         {
             var entry = EmporiumEntry.Instance;
-            if (entry == null || entry.frontInvinvElement == null)
+            if (entry == null || entry.frontInvinvElement == null || WithheldByReputation(store, box, ignorePerk))
             {
                 box.Destroy();
                 return false;
             }
 
             // The stock pipeline can place the case on another page when the main counter is full.
-            if (!store.TryAddDirectSellingItemToTable(box, false, stolen, ignorePerk, forcedHeat))
+            if (!store.TryAddDirectSellingItemToTable(box, owned, stolen, ignorePerk, forcedHeat))
                 return false;
             if (StolenHelper.IsStolenItem(box))
             {
@@ -362,10 +410,10 @@ namespace DreamDustPackaging
                     return true;
                 stock.Entries.Add(new RandomPackageStock.Entry
                 {
-                    Id = __1 ? null : __0,
+                    Id = stock.CanReplace(__0, __1) ? __0 : null,
                     PlaceOriginal = () => __instance.AddDirectSellingItemToTable(__0, __1, __2, __3, __4),
                     DiscardOriginal = () => { },
-                    PlaceBox = box => PlaceBox(__instance, box, __2, __3, __4)
+                    PlaceBox = box => PlaceBox(__instance, box, __1, __2, __3, __4)
                 });
                 return false;
             }
@@ -381,11 +429,11 @@ namespace DreamDustPackaging
                     return true;
                 stock.Entries.Add(new RandomPackageStock.Entry
                 {
-                    Id = !__1 && __0 != null && __0.unitCount == 1 && __0.parentInventory == null
+                    Id = __0 != null && __0.unitCount == 1 && __0.parentInventory == null && stock.CanReplace(__0.identifier, __1)
                         ? __0.identifier : null,
                     PlaceOriginal = () => __instance.AddDirectSellingItemToTable(__0, __1, __2, __3, __4),
                     DiscardOriginal = () => __0.Destroy(),
-                    PlaceBox = box => PlaceBox(__instance, box, __2, __3, __4)
+                    PlaceBox = box => PlaceBox(__instance, box, __1, __2, __3, __4)
                 });
                 return false;
             }

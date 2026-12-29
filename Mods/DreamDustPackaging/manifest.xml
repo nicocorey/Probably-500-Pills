@@ -3,14 +3,16 @@
   <ID>pps-dream-dust-packaging</ID>
   <Name>Probably 500 Pills</Name>
   <Author>fluoswy</Author>
-  <ModVersion>0.2.50</ModVersion>
-  <Description>Adds 20 reusable batch cases for 7 vanilla medicines. Craft full cases in the Chemical Formulation Press or find them in supply crates and select vendors. Unopened cases sell for +5%. Cases crafted with 4 Chemical Equipment Modules installed in the packaging bay gain the Luxury tag when average purity reaches lab grade (99%). Optional Patent Medicine Crafting &amp; Certification integration adds case production for 7 more medicines, including Naloxgone and Blue Blood, as well as certification for eligible cases.
+  <ModVersion>0.3.0</ModVersion>
+  <Description>&lt;color=#FFD166&gt;&lt;b&gt;可独立游玩。专利药制作与认证、帮我上货！和更好的收银台均为可选联动，可忽略这三项缺失提示。支持 0.46D 和 1.0.0 至 1.0.2 系列。&lt;/b&gt;&lt;/color&gt;
+&lt;color=#FFD166&gt;&lt;b&gt;No other mods required. Patent Medicine Crafting &amp; Certification, QuickSell and Better Cashier are optional. You can ignore missing prerequisites for these three mods. Supports 0.46D and 1.0.0–1.0.2.&lt;/b&gt;&lt;/color&gt;
 
-为七种原版药物提供二十种可分批存取的包装。可以用化学制剂成型机整盒生产，也可能在物资箱和部分卖家处找到。未开封的整盒售价加 5%。在包装栏安装 4 个化学设备模组后生产的整盒，平均纯度达到实验级（99%）时可获得奢侈品标签。启用《专利药制作与认证》及兼容开关后，可整盒生产含纳洛通、蓝血在内的七种药品，并为符合条件的药盒整盒认证。</Description>
+为七种原版药物提供二十种可分批存取的包装，可用化学制剂成型机整盒生产，也可在物资箱与部分卖家处刷新。未开封整盒售价 +5%；包装栏安装 4 个化学设备模组且平均纯度达实验级（99%）时获得奢侈品标签。支持与《专利药制作与认证》《帮我上货！》《更好的收银台》《伦Sir的升迁之路》可选联动。卸载前请清空药盒内药品并取出成型机包装栏中的化学模组，以免物品丢失。
+
+Adds 20 reusable batch cases for 7 vanilla medicines via the Chemical Formulation Press, supply crates, and select vendors. Unopened cases sell for +5%; crafting with 4 Chemical Equipment Modules at lab-grade purity (99% avg) adds the Luxury tag. Includes optional integrations for Patent Medicine Crafting &amp; Certification, QuickSell, Better Cashier, and LunSir's Promotion. Before uninstalling, empty all cases and remove chem modules from the packaging bay to avoid losing items.</Description>
   <GameVersions>
-    <Version>0.46</Version>
     <Version>0.46D</Version>
-    <Version>1.0.0.16</Version>
+    <Version>1.0.0 - 1.0.2</Version>
   </GameVersions>
   <Prerequisites>
     <Mod>MedicineCraftingbyKuon</Mod>

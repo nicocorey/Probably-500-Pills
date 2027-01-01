@@ -24,9 +24,10 @@ $randomStock = Join-Path $PSScriptRoot 'RandomPackageStock.cs'
 $certification = Join-Path $PSScriptRoot 'PhagimycinCertification.cs'
 $quickSell = Join-Path $PSScriptRoot 'QuickSellCaseProtection.cs'
 $betterCashier = Join-Path $PSScriptRoot 'BetterCashierCompatibility.cs'
+$warehouse = Join-Path $PSScriptRoot 'WarehouseSaleBudget.cs'
 $package = Join-Path $PSScriptRoot '..\Mods\DreamDustPackaging'
 $output = Join-Path $package 'DreamDustPackaging.dll'
-& $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /codepage:65001 "/out:$output" @references $source $randomStock $certification $quickSell $betterCashier
+& $compiler /nologo /noconfig /nostdlib+ /target:library /optimize+ /codepage:65001 "/out:$output" @references $source $randomStock $certification $quickSell $betterCashier $warehouse
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)" }
 
 if ($IncludeLunSir) {

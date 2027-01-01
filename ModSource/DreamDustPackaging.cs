@@ -17,6 +17,7 @@ namespace DreamDustPackaging
         private readonly PhagimycinCertification phagimycinCertification = new PhagimycinCertification();
         private readonly QuickSellCaseProtection quickSellCaseProtection = new QuickSellCaseProtection();
         private readonly BetterCashierCompatibility betterCashierCompatibility = new BetterCashierCompatibility();
+        private readonly WarehouseSaleBudget warehouseSaleBudget = new WarehouseSaleBudget();
         internal static bool PatentCompatibilityEnabled { get; private set; }
         internal static bool QuickSellWholeCaseStockingEnabled { get; private set; }
 
@@ -67,11 +68,13 @@ namespace DreamDustPackaging
             phagimycinCertification.Enable();
             quickSellCaseProtection.Enable();
             betterCashierCompatibility.Enable();
+            warehouseSaleBudget.Enable();
         }
 
         public void OnDisable()
         {
             ModHook.OnModItemDirectoryInit -= Package.Register;
+            warehouseSaleBudget.Disable();
             betterCashierCompatibility.Disable();
             quickSellCaseProtection.Disable();
             phagimycinCertification.Disable();
@@ -215,16 +218,22 @@ namespace DreamDustPackaging
         {
             get
             {
-                return ItemId == LegacyImmunivaxId && PhagimycinCertification.UsesNativeImmunivax
-                    ? NativeImmunivaxId : ItemId;
+                // Recipes are populated after startup and can be rebuilt when a save loads.
+                // The certifier may be unavailable even when pressing works normally.
+                if (ItemId == LegacyImmunivaxId)
+                {
+                    ChemFinisherRecipe recipe = ChemFinisherRecipe.GetRecipeById(NativeImmunivaxId);
+                    if (recipe != null && recipe.requiredVolume > 0)
+                        return NativeImmunivaxId;
+                }
+                return ItemId;
             }
         }
 
         internal bool MatchesItem(string id)
         {
             // Keep the case ID and accept legacy contents while the patent mod migrates old saves.
-            return id == ItemId || id == ProductionItemId
-                || (!PackagingMod.PatentCompatibilityEnabled && ItemId == LegacyImmunivaxId && id == NativeImmunivaxId);
+            return id == ItemId || (ItemId == LegacyImmunivaxId && id == NativeImmunivaxId);
         }
 
         internal string Name

@@ -11,7 +11,6 @@ namespace DreamDustPackaging
         private const string BetterCashierId = "better-cashier";
         private const string LegacyVersion = "1.8.4";
         private const string CachedDisplayVersion = "1.8.5";
-        private const string PricePassVersion = "1.8.9";
         private const string CashierItemListType = "BetterCashier.CashierItemList";
         private const string CashierPricePassType = "BetterCashier.CashierPricePass";
         private const string BargainPreviewType = "BetterCashier.BargainPreview";
@@ -41,22 +40,20 @@ namespace DreamDustPackaging
             if (betterCashier == null || !betterCashier.IsEnabled)
                 return;
             string version = betterCashier.Manifest.ModVersion;
-            if (version != LegacyVersion && version != CachedDisplayVersion && version != PricePassVersion)
-            {
-                PackagingMod.LogWarning("Better Cashier compatibility has not been verified for "
-                    + version + ".");
-                return;
-            }
-
             harmony = mod.HarmonyInstance;
             try
             {
                 Type[] itemSignature = { typeof(GameItem) };
                 Type[] cardSignature = version == LegacyVersion ? itemSignature : new[] { typeof(GameItem), typeof(bool) };
-                if (version == PricePassVersion)
+                bool structuredKeys = ModReflect.FindType(CashierItemListType + "+CardGroupKey") != null;
+                if (version != LegacyVersion && version != CachedDisplayVersion)
                 {
-                    // Regular card prices use the shared cache. Simulated offers must bypass it.
+                    // 2.0 also fills the shared cache directly from DisplayTotal.
+                    // Whichever reader runs first must store the same price, exactly once.
                     Patch(CashierPricePassType, "ReadPrice", cardSignature, transpiler: "RewriteSinglePrice");
+                    if (structuredKeys)
+                        Patch(CashierPricePassType, "DisplayTotal", new[] { typeof(List<GameItem>) },
+                            transpiler: "RewriteSinglePrice");
                 }
                 else
                 {
@@ -75,7 +72,19 @@ namespace DreamDustPackaging
 
                 Patch(BargainPreviewType, "SimulateValueWithFinalMod",
                     new[] { typeof(GameItem), typeof(string), typeof(int) }, prefix: "BeforeSimulatedValue");
-                Patch(CashierItemListType, "GroupKey", cardSignature, postfix: "AppendSealToGroupKey");
+                if (structuredKeys)
+                {
+                    // Match the visual group and the two keys used for selection/auto-expand.
+                    Patch(CashierItemListType, "RefreshCore", new[] { typeof(NegociationUIManager) },
+                        transpiler: "RewriteGroupPath");
+                    Patch(CashierItemListType, "CardKeyForKnownOwned",
+                        new[] { typeof(StoreClient), typeof(GameItem), typeof(bool), typeof(bool) },
+                        transpiler: "RewriteGroupPath");
+                    Patch(CashierItemListType, "StableSingleCardKey",
+                        new[] { typeof(StoreClient), typeof(GameItem) }, transpiler: "RewriteGroupPath");
+                }
+                else
+                    Patch(CashierItemListType, "GroupKey", cardSignature, postfix: "AppendSealToGroupKey");
                 Patch(CashierItemListType, "LoadIcon", itemSignature, prefix: "BeforeLoadIcon");
 
                 PackagingMod.LogInfo("Better Cashier compatibility ready (v" + version + ").");
@@ -83,7 +92,8 @@ namespace DreamDustPackaging
             catch (Exception error)
             {
                 RemovePatches();
-                PackagingMod.LogError("Better Cashier compatibility unavailable: " + error);
+                PackagingMod.LogWarning("Better Cashier compatibility unavailable (v" + version + "): "
+                    + error.GetBaseException().Message);
             }
         }
 
@@ -125,15 +135,44 @@ namespace DreamDustPackaging
             return false;
         }
 
+        private static string SealKey(GameItem item)
+        {
+            if (Package.FindBox(item.identifier) == null)
+                return "";
+            return item.IsTag(Package.FactorySealTag)
+                ? "|sealed" : (item.IsTag(Package.RepackedTag) ? "|repacked" : "|opened");
+        }
+
         private static void AppendSealToGroupKey(GameItem __0, ref string __result)
         {
-            if (__0 == null || string.IsNullOrEmpty(__result) || Package.FindBox(__0.identifier) == null)
-                return;
+            if (__0 != null && !string.IsNullOrEmpty(__result))
+                __result += SealKey(__0);
+        }
 
-            string state = __0.IsTag(Package.FactorySealTag)
-                ? "|sealed"
-                : (__0.IsTag(Package.RepackedTag) ? "|repacked" : "|opened");
-            __result += state;
+        private static string GroupPath(GameItem item)
+        {
+            // The suffix exists only in the grouping key. LoadIcon still sees the real path.
+            string suffix = SealKey(item);
+            return suffix.Length == 0 ? item.spritePath : item.spritePath + suffix;
+        }
+
+        private static IEnumerable<CodeInstruction> RewriteGroupPath(IEnumerable<CodeInstruction> source, MethodBase original)
+        {
+            var code = new List<CodeInstruction>(source);
+            MethodInfo path = AccessTools.PropertyGetter(typeof(GameItem), "spritePath");
+            int index = code.FindIndex(i => i.Calls(path));
+            if (index < 0 || code.FindLastIndex(i => i.Calls(path)) != index)
+                throw new InvalidOperationException("Unexpected group path reads in " + original.Name);
+            if (original.Name == "RefreshCore")
+            {
+                ConstructorInfo key = index + 2 < code.Count ? code[index + 2].operand as ConstructorInfo : null;
+                if (key == null || code[index + 2].opcode != OpCodes.Newobj
+                    || key.DeclaringType.FullName != CashierItemListType + "+CardGroupKey")
+                    throw new InvalidOperationException("Missing Better Cashier card group constructor.");
+            }
+            code[index].opcode = OpCodes.Call;
+            code[index].operand = AccessTools.DeclaredMethod(typeof(BetterCashierCompatibility), "GroupPath");
+            return code;
         }
 
         private static bool BeforeSimulatedValue(GameItem __0, string __1, int __2, ref long __result)

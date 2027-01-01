@@ -12,7 +12,8 @@ namespace DreamDustPackaging
     {
         private const string Machine = "MedicineCraftingbyKuon.CertificateMachine";
         private const string BatchAdapter = "MedicineCraftingbyKuon.CertifierBatchAdapter";
-        internal static bool UsesNativeImmunivax { get; private set; }
+        private const string Batch = "MedicineCraftingbyKuon.CertifierBatch";
+        private const string Mode = "MedicineCraftingbyKuon.CertificationMode";
         private Harmony harmony;
         private readonly List<MethodBase> targets = new List<MethodBase>();
 
@@ -28,73 +29,97 @@ namespace DreamDustPackaging
                 return;
             ModHook.OnModAssetsLoaded -= OnAssetsLoaded;
             LoadedMod provider = ModLoader.Mods.Find(m => m.Manifest.ID == PackagingMod.PatentMedicineId);
-            if (provider == null || !provider.IsEnabled)
+            if (!PackagingMod.PatentCompatibilityEnabled || provider == null || !provider.IsEnabled)
                 return;
             string version = provider.Manifest.ModVersion;
-            bool workshopAdapter = version == "2026.12.03.2" || version == "2026.12.03.5"
-                || version == "2026.12.04.10" || version == "2026.12.17.1" || version == "2026.12.23.1"
-                || version == "2026.12.25.1";
-            UsesNativeImmunivax = workshopAdapter || version == "2026.11.30.1";
-            if (!UsesNativeImmunivax && version != "2026.11.29.2")
-            {
-                PackagingMod.LogWarning("Unsupported Patent Medicine version for whole-case certification: "
-                    + version);
-                return;
-            }
+            // Only these historical builds used compiler-generated tray filters. Never
+            // guess a lambda number if a new provider changes or removes CanPlace.
+            bool legacy = version == "2026.11.29.2";
+            bool oldGithub = version == "2026.11.30.1";
+            bool workshopAdapter = !legacy && !oldGithub;
 
             try
             {
+                // Resolve every target before installing any patches. Commit must be
+                // an instance method: the injected ldarg.1 is the batch, not 'this'.
+                Type batch = legacy ? null : RequiredType(Batch);
+                MethodBase commit = legacy ? ModReflect.Target(Machine, "Commit")
+                    : BatchMethod(BatchAdapter, "Commit", false, typeof(bool), batch);
+                MethodBase preview = legacy ? ModReflect.Target(Machine, "Preview")
+                    : BatchMethod(BatchAdapter, "Preview", false, batch, RequiredType(Mode));
+                MethodBase extractPreview = legacy ? ModReflect.Target(Machine, "ExtractionPreview")
+                    : BatchMethod(BatchAdapter, "ExtractionPreview", false, batch);
+                MethodBase reason = legacy ? null : BatchMethod(Machine, "Reason", true, typeof(string), batch);
+                MethodBase filter = workshopAdapter
+                    ? BatchMethod(BatchAdapter, "CanPlace", true, typeof(bool), typeof(GameItem), typeof(GameItem))
+                    : BatchMethod(Machine, oldGithub ? "<.ctor>b__35_3" : "<.ctor>b__45_3", false,
+                        typeof(bool), typeof(GameItem), typeof(GameInventory));
                 harmony = mod.HarmonyInstance;
                 PhagimycinCertificationPatches.CanLoad = ModReflect.StaticMethod<Func<GameItem, bool>>(
                     "MedicineCraftingbyKuon.BrandCertification", "CanLoad");
+                if (PhagimycinCertificationPatches.CanLoad == null)
+                    throw new InvalidOperationException("Missing BrandCertification.CanLoad(GameItem).");
 
-                string planner = UsesNativeImmunivax ? BatchAdapter : Machine;
-                MethodBase commit = ModReflect.Target(planner, "Commit");
                 targets.Add(commit);
                 harmony.Patch(commit, prefix: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "BeforeCommit"),
                     postfix: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "AfterCommit"),
-                    transpiler: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "ReplacePowerCall"));
+                    transpiler: new HarmonyMethod(typeof(PhagimycinCertificationPatches),
+                        legacy ? "ReplacePowerCall" : "ValidateAndReplacePowerCall"));
 
-                MethodBase preview = ModReflect.Target(planner, "Preview");
                 targets.Add(preview);
-                harmony.Patch(preview, postfix: UsesNativeImmunivax ? null
+                harmony.Patch(preview, postfix: !legacy ? null
                     : new HarmonyMethod(typeof(PhagimycinCertificationPatches), "AfterPreview"),
-                    transpiler: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "ExpandPreviewItems"));
+                    transpiler: new HarmonyMethod(typeof(PhagimycinCertificationPatches),
+                        legacy ? "ExpandPreviewItems" : "ExpandTrayItems"));
 
-                MethodBase extractPreview = ModReflect.Target(planner, "ExtractionPreview");
                 targets.Add(extractPreview);
                 harmony.Patch(extractPreview,
-                    transpiler: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "ExpandPreviewItems"));
+                    transpiler: new HarmonyMethod(typeof(PhagimycinCertificationPatches),
+                        legacy ? "ExpandPreviewItems" : "ExpandTrayItems"));
 
-                if (UsesNativeImmunivax)
+                if (reason != null)
                 {
-                    MethodBase reason = ModReflect.Target(Machine, "Reason");
                     targets.Add(reason);
                     harmony.Patch(reason, postfix: new HarmonyMethod(typeof(PhagimycinCertificationPatches), "AfterBatchReason"));
                 }
 
-                MethodBase filter = workshopAdapter
-                    ? ModReflect.Target(BatchAdapter, "CanPlace", new[] { typeof(GameItem), typeof(GameItem) })
-                    : ModReflect.Target(Machine, UsesNativeImmunivax ? "<.ctor>b__35_3" : "<.ctor>b__45_3",
-                        new[] { typeof(GameItem), typeof(GameInventory) });
+                // Open the tray last, only once both previews and the transaction are safe.
                 targets.Add(filter);
                 harmony.Patch(filter, postfix: new HarmonyMethod(typeof(PhagimycinCertificationPatches),
-                    workshopAdapter ? "AllowCaseInTray" : "AllowCase"));
+                    workshopAdapter ? "AllowCaseInTray" : "AllowCase"),
+                    transpiler: workshopAdapter ? new HarmonyMethod(typeof(PhagimycinCertificationPatches),
+                        "ValidateTrayFilter") : null);
                 PackagingMod.LogInfo("Whole-case patent medicine certification ready. Patent Medicine "
-                    + version + ".");
+                    + version + (workshopAdapter ? " (batch adapter detected)." : " (legacy adapter)."));
             }
             catch (Exception error)
             {
                 RemoveCertificationHooks();
-                PackagingMod.LogError("Whole-case certification unavailable: " + error);
+                PackagingMod.LogWarning("Whole-case certification and extraction unavailable (Patent Medicine "
+                    + version + "). Loose doses and packaging remain available. " + error.GetBaseException().Message);
             }
+        }
+
+        private static Type RequiredType(string name)
+        {
+            Type type = ModReflect.FindType(name);
+            if (type == null)
+                throw new InvalidOperationException("Missing certification type: " + name);
+            return type;
+        }
+
+        private static MethodInfo BatchMethod(string type, string name, bool isStatic, Type result, params Type[] args)
+        {
+            MethodInfo method = (MethodInfo)ModReflect.Target(type, name, args);
+            if (method.IsStatic != isStatic || method.ReturnType != result || method.DeclaringType.FullName != type)
+                throw new InvalidOperationException("Unexpected certification signature: " + type + "." + name);
+            return method;
         }
 
         internal void Disable()
         {
             ModHook.OnModAssetsLoaded -= OnAssetsLoaded;
             RemoveCertificationHooks();
-            UsesNativeImmunivax = false;
         }
 
         private void RemoveCertificationHooks()
@@ -154,11 +179,38 @@ namespace DreamDustPackaging
             return items;
         }
 
+        private static IEnumerable<CodeInstruction> ValidateTrayFilter(IEnumerable<CodeInstruction> source)
+        {
+            var code = new List<CodeInstruction>(source);
+            int owned = RequireCall(code, 0, code.Count, "GeneralHelper", "IsItemOwned");
+            int display = RequireCall(code, owned + 1, code.Count, "GeneralHelper", "IsDisplayOnly");
+            RequireCall(code, display + 1, code.Count, "MedicineCraftingbyKuon.BrandCertification", "CanLoad");
+            return code;
+        }
+
+        private static IEnumerable<CodeInstruction> ExpandTrayItems(IEnumerable<CodeInstruction> source)
+        {
+            return ExpandItems(source, true);
+        }
+
         private static IEnumerable<CodeInstruction> ExpandPreviewItems(IEnumerable<CodeInstruction> source)
+        {
+            return ExpandItems(source, false);
+        }
+
+        private static IEnumerable<CodeInstruction> ExpandItems(IEnumerable<CodeInstruction> source, bool requireTray)
         {
             var instructions = new List<CodeInstruction>(source);
             MethodInfo target = AccessTools.PropertyGetter(typeof(GameInventory), "childItems");
             int index = SingleCall(instructions, target);
+            if (requireTray)
+            {
+                FieldInfo tray = index > 0 ? instructions[index - 1].operand as FieldInfo : null;
+                if (tray == null || instructions[index - 1].opcode != OpCodes.Ldfld || tray.Name != "drugs"
+                    || tray.DeclaringType.FullName != "MedicineCraftingbyKuon.CertifierBatchAdapter"
+                    || !typeof(GameInventory).IsAssignableFrom(tray.FieldType))
+                    throw new InvalidOperationException("Preview no longer reads the medicine tray.");
+            }
             instructions[index].opcode = OpCodes.Call;
             instructions[index].operand = AccessTools.DeclaredMethod(typeof(PhagimycinCertificationPatches), "GetPreviewItems");
             return instructions;
@@ -166,9 +218,21 @@ namespace DreamDustPackaging
 
         private static IEnumerable<CodeInstruction> ReplacePowerCall(IEnumerable<CodeInstruction> source)
         {
+            return InjectCaseChange(source, false);
+        }
+
+        private static IEnumerable<CodeInstruction> ValidateAndReplacePowerCall(IEnumerable<CodeInstruction> source)
+        {
+            return InjectCaseChange(source, true);
+        }
+
+        private static IEnumerable<CodeInstruction> InjectCaseChange(IEnumerable<CodeInstruction> source, bool checkBatch)
+        {
             var instructions = new List<CodeInstruction>(source);
             MethodInfo target = AccessTools.DeclaredMethod(typeof(PowerHelper), "DrawPowerSource");
             int index = SingleCall(instructions, target);
+            if (checkBatch)
+                ValidateBatchCommit(instructions, index);
             CodeInstruction call = instructions[index];
             var batch = new CodeInstruction(OpCodes.Ldarg_1);
             batch.labels.AddRange(call.labels);
@@ -176,6 +240,71 @@ namespace DreamDustPackaging
             call.operand = AccessTools.DeclaredMethod(typeof(PhagimycinCertificationPatches), "ChangeCasesAndDrawPower");
             instructions.Insert(index, batch);
             return instructions;
+        }
+
+        // Inspect the actual instructions Harmony is about to use, including changes
+        // from other mods. Do not depend on IL offsets or generated closure names.
+        private static void ValidateBatchCommit(List<CodeInstruction> code, int power)
+        {
+            const string brand = "MedicineCraftingbyKuon.BrandCertification";
+            const string supplies = "MedicineCraftingbyKuon.CertificationSupplies";
+            const string adapter = "MedicineCraftingbyKuon.CertifierBatchAdapter";
+            FieldInfo cost = power > 0 ? code[power - 1].operand as FieldInfo : null;
+            if (cost == null || cost.Name != "Power" || cost.FieldType != typeof(int)
+                || cost.DeclaringType.FullName != "MedicineCraftingbyKuon.CertifierBatch"
+                || code[power - 1].opcode != OpCodes.Ldfld || power + 1 >= code.Count || !code[power + 1].IsStloc())
+                throw new InvalidOperationException("Unexpected certification power cost or success flag.");
+            int stamp = RequireCall(code, 0, power, brand, "Stamp");
+            RequireCall(code, 0, power, brand, "TakeIsotope");
+            int stock = RequireCall(code, stamp + 1, power, adapter, "SetExtractionStock");
+            RequireCall(code, stock + 1, power, supplies, "SetCount");
+
+            bool validItems = false;
+            for (int i = 0; i < stamp; i++)
+            {
+                FieldInfo field = code[i].operand as FieldInfo;
+                if (field == null || field.Name != "Items" || code[i].opcode != OpCodes.Ldfld
+                    || field.DeclaringType.FullName != "MedicineCraftingbyKuon.CertifierBatch")
+                    continue;
+                Type list = field.FieldType;
+                if (!list.IsGenericType || list.GetGenericTypeDefinition() != typeof(List<>))
+                    break;
+                Type entry = list.GetGenericArguments()[0];
+                if (!entry.IsGenericType || entry.GetGenericTypeDefinition() != typeof(ValueTuple<,>))
+                    break;
+                Type[] pair = entry.GetGenericArguments();
+                validItems = pair[0] == typeof(GameItem)
+                    && pair[1].FullName == "MedicineCraftingbyKuon.CertificateWork";
+                break;
+            }
+            if (!validItems)
+                throw new InvalidOperationException("Unexpected CertifierBatch.Items layout.");
+
+            // A failed power draw must still be inside the provider's rollback region.
+            int undo = RequireCall(code, power + 1, code.Count, "System.Action", "Invoke");
+            int finallyStart = -1;
+            for (int i = power + 1; i <= undo; i++)
+                foreach (ExceptionBlock block in code[i].blocks)
+                    if (block.blockType == ExceptionBlockType.BeginFinallyBlock)
+                        finallyStart = i;
+            if (finallyStart < 0 || finallyStart >= undo || !code[finallyStart].IsLdloc()
+                || code[finallyStart].LocalIndex() != code[power + 1].LocalIndex()
+                || (code[finallyStart + 1].opcode != OpCodes.Brtrue && code[finallyStart + 1].opcode != OpCodes.Brtrue_S))
+                throw new InvalidOperationException("Missing certification rollback after power draw.");
+            int restore = RequireCall(code, undo + 1, code.Count, supplies, "SetCount");
+            RequireCall(code, restore + 1, code.Count, adapter, "SetExtractionStock");
+        }
+
+        private static int RequireCall(List<CodeInstruction> code, int start, int end, string owner, string name)
+        {
+            for (int i = start; i < end; i++)
+            {
+                MethodInfo method = code[i].operand as MethodInfo;
+                if (method != null && (code[i].opcode == OpCodes.Call || code[i].opcode == OpCodes.Callvirt)
+                    && method.Name == name && method.DeclaringType.FullName == owner)
+                    return i;
+            }
+            throw new InvalidOperationException("Missing or reordered certification call: " + owner + "." + name);
         }
 
         private static int SingleCall(List<CodeInstruction> instructions, MethodInfo target)

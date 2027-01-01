@@ -13,6 +13,7 @@ namespace DreamDustPackaging
         private const string QuickSell = "QuickSell.QuickSellMod";
         private Harmony harmony;
         private MethodBase protection;
+        private static bool stockingReady;
         private readonly List<MethodBase> stockingPatches = new List<MethodBase>();
 
         internal void Enable() { ModHook.OnModAssetsLoaded += OnAssetsLoaded; }
@@ -35,25 +36,19 @@ namespace DreamDustPackaging
             LoadedMod quickSell = ModLoader.Mods.Find(m => m.Manifest.ID == QuickSellId);
             if (quickSell == null || !quickSell.IsEnabled)
                 return;
-            if (quickSell.Manifest.ModVersion != "1.4.17")
-            {
-                PackagingMod.LogWarning("QuickSell compatibility has not been verified for "
-                    + quickSell.Manifest.ModVersion + ".");
-                return;
-            }
-
             harmony = mod.HarmonyInstance;
             try
             {
                 var allowed = (MethodInfo)ModReflect.Target(QuickSell, "Allowed", new[] { typeof(GameItem), typeof(StoreClient) });
-                if (allowed.ReturnType != typeof(bool))
-                    throw new InvalidOperationException("Unexpected QuickSell Allowed return type.");
+                if (allowed.IsStatic || allowed.ReturnType != typeof(bool))
+                    throw new InvalidOperationException("Unexpected QuickSell Allowed signature.");
                 harmony.Patch(allowed, prefix: new HarmonyMethod(typeof(QuickSellCaseProtection), "BeforeAllowed"));
                 protection = allowed;
             }
             catch (Exception error)
             {
-                PackagingMod.LogError("QuickSell case protection unavailable: " + error);
+                PackagingMod.LogWarning("QuickSell case protection unavailable (v" + quickSell.Manifest.ModVersion
+                    + "): " + error.GetBaseException().Message);
                 return;
             }
 
@@ -65,10 +60,13 @@ namespace DreamDustPackaging
 
             try
             {
-                PatchStocking(QuickSell, "IsPackagingContainer", postfix: "RecognizeCase");
-                PatchStocking(QuickSell, "GetStagedQuote", postfix: "AddSealToStagedQuote");
-                PatchStocking(QuickSell, "HintMask", transpiler: "RewriteHintRisk");
-                PatchStocking(QuickSell, "RejectReason", transpiler: "RewriteRejectionRisk");
+                Type[] pair = { typeof(GameItem), typeof(StoreClient) };
+                PatchStocking(QuickSell, "IsPackagingContainer", postfix: "RecognizeCase",
+                    signature: new[] { typeof(GameItem) }, result: typeof(bool));
+                PatchStocking(QuickSell, "GetStagedQuote", postfix: "AddSealToStagedQuote",
+                    transpiler: "ValidateStagedQuote", signature: pair, result: typeof(long));
+                PatchStocking(QuickSell, "HintMask", transpiler: "RewriteHintRisk", signature: pair, result: typeof(int));
+                PatchStocking(QuickSell, "RejectReason", transpiler: "RewriteRejectionRisk", signature: pair, result: typeof(string));
                 PatchStocking(QuickSell + "+<RestockPass>d__192", "MoveNext", transpiler: "RewriteRestockPass");
                 PatchStocking(QuickSell + "+<>c__DisplayClass192_0", "<RestockPass>g__CheckMove|6", transpiler: "RewriteMoveCheck");
 
@@ -77,18 +75,24 @@ namespace DreamDustPackaging
                     PatchStocking(QuickSell + "+<>c", price, transpiler: "RewriteSinglePrice");
                 PatchStocking(QuickSell + "+<>c__DisplayClass68_0", "<ConfirmProtectedBatch>b__0", transpiler: "RewriteSinglePrice");
                 PatchStocking(QuickSell + "+<>c__DisplayClass68_1", "<ConfirmProtectedBatch>b__8", transpiler: "RewriteSinglePrice");
-                PackagingMod.LogInfo("QuickSell whole-case stocking and case protection ready.");
+                stockingReady = true;
+                PackagingMod.LogInfo("QuickSell whole-case stocking and case protection ready (v"
+                    + quickSell.Manifest.ModVersion + ").");
             }
             catch (Exception error)
             {
                 RemoveStockingPatches();
-                PackagingMod.LogError("QuickSell whole-case stocking unavailable. Case protection is active. " + error);
+                PackagingMod.LogWarning("QuickSell whole-case stocking unavailable (v" + quickSell.Manifest.ModVersion
+                    + "). Case protection is active. " + error.GetBaseException().Message);
             }
         }
 
-        private void PatchStocking(string type, string method, string postfix = null, string transpiler = null)
+        private void PatchStocking(string type, string method, string postfix = null, string transpiler = null,
+            Type[] signature = null, Type result = null)
         {
-            MethodBase original = ModReflect.Target(type, method);
+            MethodInfo original = (MethodInfo)ModReflect.Target(type, method, signature);
+            if (result != null && original.ReturnType != result)
+                throw new InvalidOperationException("Unexpected QuickSell return type: " + method);
             stockingPatches.Add(original);
             harmony.Patch(original,
                 postfix: postfix == null ? null : new HarmonyMethod(typeof(QuickSellCaseProtection), postfix),
@@ -97,6 +101,7 @@ namespace DreamDustPackaging
 
         private void RemoveStockingPatches()
         {
+            stockingReady = false;
             for (int i = stockingPatches.Count - 1; i >= 0; i--)
                 harmony.Unpatch(stockingPatches[i], HarmonyPatchType.All, harmony.Id);
             stockingPatches.Clear();
@@ -122,7 +127,7 @@ namespace DreamDustPackaging
             PackageSize spec = Package.FindBox(__0.identifier);
             if (spec == null)
                 return true;
-            if (PackagingMod.QuickSellWholeCaseStockingEnabled
+            if (stockingReady && PackagingMod.QuickSellWholeCaseStockingEnabled
                 && IsCase(__0) && __0.unitCount == 1 && !LockHelper.IsCurrentlyLocked(__0))
             {
                 var contents = (PackagingInventory)__0.contentWindow.childElement;
@@ -184,6 +189,15 @@ namespace DreamDustPackaging
         {
             if (__0 != null)
                 __result = PackageSealTradePrice.AddSealPremium(__0, __result);
+        }
+
+        private static IEnumerable<CodeInstruction> ValidateStagedQuote(IEnumerable<CodeInstruction> source)
+        {
+            var code = new List<CodeInstruction>(source);
+            MethodInfo price = AccessTools.DeclaredMethod(typeof(GameItem), "GetNegociatedValue");
+            if (code.Count(i => i.Calls(price)) != 1)
+                throw new InvalidOperationException("Unexpected QuickSell staged price path.");
+            return code;
         }
 
         private static int CaseAllowance(int allowance, GameItem item)

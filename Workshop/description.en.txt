@@ -5,21 +5,23 @@ This mod brings a full bulk-packaging system to [i]Probably Stolen[/i], covering
 
 [quote][b][Compatibility & Prerequisites Note][/b]
 • [b]Supported versions[/b]　0.46D and the 1.0.0 through 1.0.2 series.
-• [b]No other mods required.[/b] The Mods menu lists Patent Medicine Crafting & Certification, QuickSell and Better Cashier as prerequisites. All three are optional. You can ignore those three warnings when playing with base-game medicines.[/quote]
+• [b]No other mods required.[/b] Patent Medicine Crafting & Certification, QuickSell, Better Cashier and Hyper Warehouse are optional. You can ignore missing prerequisite warnings for these mods.[/quote]
 
 [hr][/hr]
 
 [h2]🧩 Optional Compatible Mods[/h2]
-All integrations below are strictly optional and activate when you enable a supported version (several can also be toggled in the Mods menu gear settings):
+When a supported mod is enabled, 500 Pills checks its integration points at startup. Some features can be toggled in the Mods menu.
 [list]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Patent Medicine Crafting & Certification[/url] (including Workshop v2026.12.25.1) — Press seven patent medicines by the case. Certify eligible doses and extract isotopes without unpacking them.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Patent Medicine Crafting & Certification[/url] (checked with Workshop v2026.12.31.2) — Press seven patent medicines by the case. Certify eligible doses and extract isotopes without unpacking them.
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3829667143]QuickSell[/url] (v1.4.17) — Restocks whole cases, checks the contents against your stolen goods and contraband rules, and includes the 5% factory-seal premium in the budget.
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3833978053]Better Cashier[/url] (v1.8.4 / v1.8.5 / v1.8.9) — Syncs the +5% unopened-case bonus into item cards, totals, and bargain/rep/crime previews, along with opened sprites and seal-state grouping. Bargain previews round each dose before applying the seal bonus.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3833978053]Better Cashier[/url] (including v2.0) — Syncs the +5% unopened-case bonus into item cards, totals, and bargain/rep/crime previews, along with opened sprites and seal-state grouping. Bargain previews round each dose before applying the seal bonus.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3844058823]Hyper Warehouse[/url] (v1.18.3) — Quick stocking includes the 5% factory-seal premium when budgeting for cases already on the counter and newly stocked cases.
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3835897338]LunSir's Promotion[/url] (v0.6.2+) — Weekly deliveries accept mixed Dream Dust cases and loose vials.
 [/list]
 
-[h2]★ Full Compatibility: Patent Medicine Crafting & Certification[/h2]
-Enable [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Patent Medicine Crafting & Certification[/url] alongside this mod to unlock seamless whole-case integration automatically (works completely standalone for base-game medicines; you can also toggle [b]Patent Medicine Crafting & Certification compatibility[/b] in the Mods menu and restart to apply—existing cases can still be opened and emptied when disabled):
+[h2]★ Using cases with Patent Medicine Crafting & Certification[/h2]
+Enable [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3847108241]Patent Medicine Crafting & Certification[/url] to process cases in the certification machine. A version number change alone will no longer disable this feature. If the machine changes in an incompatible way, you can still press cases using available recipes and process loose doses. Immunivax cases accept both old and new item IDs.
+Restart after changing the [b]Patent Medicine Crafting & Certification compatibility[/b] setting. You can still open and empty existing cases with this option off.
 [list]
 [*][b]Whole-case crafting[/b] — Select any unlocked patent medicine recipe in the Chem Finisher and press full cases straight out of the machine.
 [*][b]Certify & extract without unpacking[/b] — Drop full or partially filled cases directly into the certification machine's medicine slot. Every item inside is evaluated individually:
